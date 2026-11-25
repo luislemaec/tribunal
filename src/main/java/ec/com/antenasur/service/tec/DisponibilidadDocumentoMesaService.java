@@ -110,6 +110,60 @@ public class DisponibilidadDocumentoMesaService {
         long empadronados = 0;
         for (Object[] r : facade.padrones(proceso, List.of(mesa))) empadronados += ((Number) r[1]).longValue();
         if (empadronados == 0) return mensaje("actaE.apertura.bloqueo.padron");
+        // Al final, después de lo que el usuario puede corregir (junta y padrón): la hora del cronograma.
+        return motivoHorarioApertura(cronogramaFacade.getFasePorTipo(proceso, FaseElectoral.SUFRAGIO),
+                java.time.Instant.now());
+    }
+
+    /**
+     * La apertura solo puede registrarse desde el inicio de la fase SUFRAGIO del cronograma (fecha y
+     * hora), sin límite posterior y para todos los roles. Sin fase SUFRAGIO vigente se bloquea. La hora
+     * del cronograma es hora de pared de Ecuador ({@code VentanaAccesoQr.instante}), independiente de
+     * la zona del servidor. Devuelve el motivo del bloqueo o null si ya puede abrirse.
+     */
+    static String motivoHorarioApertura(ec.com.antenasur.model.tec.CronogramaFase sufragio, java.time.Instant ahora) {
+        return motivoHorario(sufragio, ahora, "actaE.apertura.bloqueo.sufragio");
+    }
+
+    /**
+     * Conteo, acta física y cierre tampoco avanzan antes del inicio de la fase SUFRAGIO: cubre las
+     * mesas que se abrieron antes de existir el control de horario de la apertura. Lanza el motivo.
+     */
+    public void validarHorarioEscrutinio(Integer proceso) {
+        String motivo = motivoHorario(proceso == null ? null : cronogramaFacade.getFasePorTipo(proceso, FaseElectoral.SUFRAGIO),
+                java.time.Instant.now(), "escrutinio.horario.bloqueo");
+        if (motivo != null) throw new NegocioException(motivo);
+    }
+
+    /**
+     * La apertura se registró antes del inicio de la fase SUFRAGIO (instante de Ecuador): es una
+     * apertura anticipada, anulable por Administrador o Tribunal. False si no hay fase vigente.
+     */
+    public boolean aperturaAnticipada(Integer proceso, java.util.Date fechaApertura) {
+        if (proceso == null || fechaApertura == null) return false;
+        return esAnterior(cronogramaFacade.getFasePorTipo(proceso, FaseElectoral.SUFRAGIO), fechaApertura.toInstant());
+    }
+
+    static boolean esAnterior(ec.com.antenasur.model.tec.CronogramaFase sufragio, java.time.Instant momento) {
+        if (sufragio == null || !Boolean.TRUE.equals(sufragio.getEstado()) || sufragio.getFechaInicio() == null) {
+            return false;
+        }
+        return momento.isBefore(ec.com.antenasur.security.qr.VentanaAccesoQr.instante(sufragio.getFechaInicio()));
+    }
+
+    /** Motivo del bloqueo por horario (con la fecha y hora de inicio del SUFRAGIO), o null si ya se puede. */
+    static String motivoHorario(ec.com.antenasur.model.tec.CronogramaFase sufragio, java.time.Instant ahora,
+            String clave) {
+        if (sufragio == null || !Boolean.TRUE.equals(sufragio.getEstado()) || sufragio.getFechaInicio() == null) {
+            return mensaje("actaE.apertura.bloqueo.sufragio.sin.fase");
+        }
+        java.time.Instant inicio = ec.com.antenasur.security.qr.VentanaAccesoQr.instante(sufragio.getFechaInicio());
+        if (ahora.isBefore(inicio)) {
+            var local = inicio.atZone(ec.com.antenasur.security.qr.VentanaAccesoQr.ZONA);
+            return Constantes.getMensaje(clave,
+                    local.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")),
+                    local.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")));
+        }
         return null;
     }
 

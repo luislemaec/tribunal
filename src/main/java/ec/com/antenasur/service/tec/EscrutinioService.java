@@ -126,6 +126,8 @@ public class EscrutinioService extends AbstractService<Escrutinio, Integer, Escr
         if (!ReglasFlujoEscrutinio.conteoGuardado(cabecera.getEstadoEscrutinio())) {
             throw new NegocioException("Debe guardar el conteo antes de cerrar la mesa.");
         }
+        // Ninguna mesa se cierra antes del inicio del SUFRAGIO, aunque se haya abierto antes del control.
+        disponibilidadDocumental.validarHorarioEscrutinio(procesoDeCabecera(cabecera));
         // Orden oficial: ACTA FÍSICA antes del CIERRE. Se comprueba aquí (no solo en la
         // vista) para la web, la App y el acceso QR, antes de escribir nada.
         var actaVigente = actaFisicaVigente(mesa.getId(), proceso != null ? proceso.getId() : null);
@@ -196,6 +198,8 @@ public class EscrutinioService extends AbstractService<Escrutinio, Integer, Escr
                 || EstadoEscrutinio.ANULADO.equals(cabecera.getEstadoEscrutinio())) {
             throw new NegocioException("El escrutinio ya se encuentra cerrado. No se puede modificar el conteo.");
         }
+        // El conteo no avanza antes del inicio del SUFRAGIO, aunque la mesa se haya abierto antes del control.
+        disponibilidadDocumental.validarHorarioEscrutinio(procesoDeCabecera(cabecera));
         for (Escrutinio item : actaItems) {
             validarItemEscrutinio(item);
             if (item.getId() != null) {
@@ -211,6 +215,64 @@ public class EscrutinioService extends AbstractService<Escrutinio, Integer, Escr
         cabecera.setEstadoEscrutinio(diferencia == 0
                 ? EstadoEscrutinio.CONTEO_REGISTRADO : EstadoEscrutinio.EN_CONTEO);
         return escrutinioCabeceraFacade.edit(cabecera);
+    }
+
+    private static Integer procesoDeCabecera(EscrutinioCabecera cabecera) {
+        return cabecera != null && cabecera.getProceso() != null ? cabecera.getProceso().getId() : null;
+    }
+
+    @Inject
+    private ProcesoService procesoService;
+
+    /** Acción de bitácora (CatalogoActividades: "Anuló apertura anticipada"). */
+    static final String ACTIVIDAD_ANULA_APERTURA = "ANULA_APERTURA_ANTICIPADA";
+
+    /**
+     * Anula una apertura registrada antes del inicio de la fase SUFRAGIO (p. ej., antes de existir el
+     * control de horario): la mesa vuelve a PENDIENTE y el día de la elección se abre con las reglas
+     * vigentes. Solo Administrador o Tribunal, con motivo, y solo si la mesa sigue ABIERTA sin conteo
+     * guardado (no toca escrutinios con conteo, acta física ni cierre). Queda en la bitácora.
+     */
+    public EscrutinioCabeceraDTO anularAperturaAnticipada(Integer mesaId, Integer procesoId, String motivo, String ip) {
+        // Administrador o Tribunal (y nunca un acceso por QR). Sin anotaciones de seguridad en la clase:
+        // en WildFly harían que se nieguen sus métodos sin anotar.
+        if (!accesoDocumental.esRevisor()) {
+            throw new NegocioException(ec.com.antenasur.util.Constantes.getMensaje("actaE.anular.apertura.sin.permiso"));
+        }
+        String motivoLimpio = motivo == null ? "" : motivo.trim().replaceAll("[\\r\\n\\t]+", " ");
+        if (motivoLimpio.isEmpty()) {
+            throw new NegocioException(ec.com.antenasur.util.Constantes.getMensaje("actaE.anular.apertura.motivo.requerido"));
+        }
+        EscrutinioCabecera cabecera = mesaId == null || procesoId == null ? null
+                : escrutinioCabeceraFacade.buscarPorMesaProceso(mesaId, procesoId);
+        if (cabecera == null || !EstadoEscrutinio.ABIERTO.equals(cabecera.getEstadoEscrutinio())
+                || !escrutinioFacade.listarPorMesaProceso(mesaId, procesoId).isEmpty()) {
+            throw new NegocioException(ec.com.antenasur.util.Constantes.getMensaje("actaE.anular.apertura.estado"));
+        }
+        Date apertura = cabecera.getFechaApertura();
+        if (!disponibilidadDocumental.aperturaAnticipada(procesoId, apertura)) {
+            throw new NegocioException(ec.com.antenasur.util.Constantes.getMensaje("actaE.anular.apertura.no.anticipada"));
+        }
+        String registradaPor = cabecera.getPresidenteResponsable();
+        cabecera.setEstadoEscrutinio(EstadoEscrutinio.PENDIENTE);
+        cabecera.setFechaApertura(null);
+        cabecera.setFechaInicioConteo(null);
+        cabecera.setPresidenteResponsable(null);
+        cabecera.setObservacionApertura(null);
+        EscrutinioCabecera guardada = escrutinioCabeceraFacade.edit(cabecera);
+
+        Mesa mesa = guardada.getMesa();
+        String recinto = mesa != null && mesa.getRecinto() != null ? mesa.getRecinto().getNombre() : "";
+        String fecha = apertura == null ? "" : new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm").format(apertura);
+        String prefijo = ACTIVIDAD_ANULA_APERTURA + " | MÓDULO: ESCRUTINIO; RESULTADO: EXITOSO; DETALLE: Mesa: "
+                + (mesa != null ? mesa.getNombre() : mesaId) + "; Recinto: " + recinto + "; Apertura: " + fecha
+                + "; Registrada por: " + (registradaPor == null ? "" : registradaPor) + "; Motivo: ";
+        // tec.procesos.actividad admite 255 caracteres: se acorta el motivo, nunca el formato.
+        int disponible = Math.max(0, 255 - prefijo.length());
+        ec.com.antenasur.model.tec.Proceso actividad = new ec.com.antenasur.model.tec.Proceso(ip);
+        actividad.setActividad(prefijo + motivoLimpio.substring(0, Math.min(motivoLimpio.length(), disponible)));
+        procesoService.create(actividad);
+        return EscrutinioCabeceraDTO.fromEntity(guardada);
     }
 
     public EscrutinioCabeceraDTO cambiarEstadoCabeceraDTO(Integer mesaId, Integer procesoId,

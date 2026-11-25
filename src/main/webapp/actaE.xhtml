@@ -388,6 +388,32 @@
                     </div>
 
                     <p:outputPanel id="contenidoEtapa" layout="block">
+                    <!-- Mesa ya abierta antes del inicio del SUFRAGIO: conteo, acta física y cierre esperan la
+                         hora del cronograma. Si la apertura fue anticipada, Administrador o Tribunal pueden
+                         anularla (vuelve a PENDIENTE; queda en la bitácora). -->
+                    <p:outputPanel id="pnlHorarioEscrutinio" layout="block"
+                                   rendered="#{not empty actaEController.motivoHorarioEscrutinio or actaEController.aperturaAnticipada}"
+                                   styleClass="callout callout--warning mb-3">
+                        <div class="font-semibold text-800 mb-1">
+                            <i class="pi pi-clock"/>#{msg['actaE.horario.titulo']}
+                        </div>
+                        <div>#{actaEController.motivoHorarioEscrutinio}</div>
+                        <ui:fragment rendered="#{actaEController.aperturaAnticipada}">
+                            <div class="mt-2">
+                                #{msg['actaE.apertura.anticipada']}
+                                <h:outputText value="#{actaEController.escrutinioCabecera.fechaApertura}">
+                                    <f:convertDateTime pattern="dd/MM/yyyy HH:mm" timeZone="America/Guayaquil"/>
+                                </h:outputText>.
+                                #{actaEController.puedeAnularAperturaAnticipada ? msg['actaE.apertura.anticipada.admin'] : msg['actaE.apertura.anticipada.presidente']}
+                            </div>
+                            <p:commandButton value="#{msg['actaE.anular.apertura.boton']}" icon="pi pi-undo"
+                                             rendered="#{actaEController.puedeAnularAperturaAnticipada}"
+                                             styleClass="tec-btn ui-button-outlined ui-button-warning mt-2"
+                                             actionListener="#{actaEController.prepararAnulacionApertura}"
+                                             process="@this" update=":frmActaE:pnlAnularApertura"
+                                             oncomplete="PF('dlgAnularApertura').show()"/>
+                        </ui:fragment>
+                    </p:outputPanel>
                     <!-- Paso 1 bloqueado: la mesa no cumple las condiciones previas (junta, padrón, proceso). -->
                     <p:outputPanel id="pnlAperturaBloqueada" layout="block"
                                    rendered="#{actaEController.pasoVisible eq 0 and actaEController.aperturaBloqueada}"
@@ -993,6 +1019,32 @@
                     </p:outputPanel>
                 </p:tab>
             </p:tabView>
+
+            <!-- Anulación de una apertura anticipada: motivo obligatorio (bitácora ANULA_APERTURA_ANTICIPADA). -->
+            <p:dialog header="#{msg['actaE.anular.apertura.titulo']}" widgetVar="dlgAnularApertura" modal="true"
+                      responsive="true" styleClass="tec-dialog tec-dialog--md" closeOnEscape="true">
+                <p:outputPanel id="pnlAnularApertura" layout="block" styleClass="ui-fluid">
+                    <p class="mt-0 text-700">#{msg['actaE.anular.apertura.ayuda']}</p>
+                    <p:outputLabel for="motivoAnulacionApertura" value="#{msg['actaE.anular.apertura.motivo']}"/>
+                    <p:inputTextarea id="motivoAnulacionApertura" value="#{actaEController.motivoAnulacionApertura}"
+                                     rows="3" maxlength="180" autoResize="false" required="true"
+                                     requiredMessage="#{msg['actaE.anular.apertura.motivo.requerido']}"/>
+                    <p:message for="motivoAnulacionApertura" display="text"/>
+                </p:outputPanel>
+                <f:facet name="footer">
+                    <div class="tec-filter-actions">
+                        <p:commandButton value="#{msg['btn.cancel']}" icon="pi pi-times" type="button"
+                                         styleClass="tec-btn ui-button-outlined ui-button-secondary"
+                                         onclick="PF('dlgAnularApertura').hide()"/>
+                        <p:commandButton value="#{msg['actaE.anular.apertura.confirmar']}" icon="pi pi-undo"
+                                         styleClass="tec-btn ui-button-warning"
+                                         actionListener="#{actaEController.anularAperturaAnticipada}"
+                                         process=":frmActaE:pnlAnularApertura @this"
+                                         update=":frmActaE"
+                                         oncomplete="if (args &amp;&amp; args.aperturaAnulada) PF('dlgAnularApertura').hide()"/>
+                    </div>
+                </f:facet>
+            </p:dialog>
 
             <!-- Visor del acta física: mismo JS que reportesMesa.xhtml. -->
             <h:outputScript name="js/visor-acta-fisica.js" library="demo"/>

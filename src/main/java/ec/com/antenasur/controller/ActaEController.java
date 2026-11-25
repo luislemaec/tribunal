@@ -619,6 +619,7 @@ public class ActaEController implements Serializable {
             JsfUtil.addInfoMessageFromBundle("actaE.mensaje.mesa.cerrada");
         }
         cargarBloqueoApertura();
+        cargarHorarioEscrutinio();
         cargarDocumentosActa();
         actualizarActaFisicaEnListado(mesaSeleccionado.getId(), actaFisica);
         pasoVisible = getProgresoEscrutinio().getIndice();
@@ -1332,6 +1333,8 @@ public class ActaEController implements Serializable {
      */
     private void cargarBloqueoApertura() {
         motivoBloqueoApertura = null;
+        motivoHorarioEscrutinio = null;
+        aperturaAnticipada = false;
         if (!mesaSeleccionadaValida() || mesaSoloLectura || escrutinioCabecera == null
                 || (escrutinioCabecera.getEstadoEscrutinio() != null
                         && !EstadoEscrutinio.PENDIENTE.equals(escrutinioCabecera.getEstadoEscrutinio()))) {
@@ -1343,7 +1346,68 @@ public class ActaEController implements Serializable {
     }
 
     public boolean isPuedeEditarConteo() {
-        return mesaSeleccionadaValida() && isPuedeOperarActa() && isMesaAbierta() && !isMesaCerrada();
+        return mesaSeleccionadaValida() && isPuedeOperarActa() && isMesaAbierta() && !isMesaCerrada()
+                && motivoHorarioEscrutinio == null;
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Horario del SUFRAGIO para mesas ya abiertas (aperturas anteriores al control de horario).
+    // ---------------------------------------------------------------------------------------
+
+    /** Motivo por el que una mesa ya abierta no puede avanzar todavía (conteo, acta física, cierre). */
+    @lombok.Getter
+    private String motivoHorarioEscrutinio;
+
+    /** La apertura se registró antes del inicio de la fase SUFRAGIO. */
+    @lombok.Getter
+    private boolean aperturaAnticipada;
+
+    @lombok.Getter
+    @lombok.Setter
+    private String motivoAnulacionApertura;
+
+    private void cargarHorarioEscrutinio() {
+        motivoHorarioEscrutinio = null;
+        aperturaAnticipada = false;
+        if (!mesaSeleccionadaValida() || escrutinioCabecera == null || escrutinioCabecera.getEstadoEscrutinio() == null
+                || EstadoEscrutinio.PENDIENTE.equals(escrutinioCabecera.getEstadoEscrutinio())
+                || isMesaCerrada()) {
+            return;
+        }
+        Integer procesoId = procesoActivo != null ? procesoActivo.getId() : null;
+        try {
+            disponibilidadDocumentoMesaService.validarHorarioEscrutinio(procesoId);
+        } catch (NegocioException e) {
+            motivoHorarioEscrutinio = e.getMessage();
+        }
+        aperturaAnticipada = EstadoEscrutinio.ABIERTO.equals(escrutinioCabecera.getEstadoEscrutinio())
+                && disponibilidadDocumentoMesaService.aperturaAnticipada(procesoId, escrutinioCabecera.getFechaApertura());
+    }
+
+    /** Anular la apertura anticipada: solo Administrador o Tribunal (el servicio vuelve a exigirlo). */
+    public boolean isPuedeAnularAperturaAnticipada() {
+        return aperturaAnticipada && (tieneRol("SITEC-Administrador") || tieneRol("SITEC-Tribunal"));
+    }
+
+    public void prepararAnulacionApertura() {
+        motivoAnulacionApertura = null;
+    }
+
+    public void anularAperturaAnticipada() {
+        try {
+            Integer procesoId = procesoActivo != null ? procesoActivo.getId() : null;
+            escrutinioService.anularAperturaAnticipada(mesaSeleccionado != null ? mesaSeleccionado.getId() : null,
+                    procesoId, motivoAnulacionApertura, JsfUtil.getIPAddress());
+            JsfUtil.addSuccessMessageFromBundle("actaE.anular.apertura.ok");
+            motivoAnulacionApertura = null;
+            cargaDatosMesaSeleccionada();
+            org.primefaces.PrimeFaces.current().ajax().addCallbackParam("aperturaAnulada", true);
+        } catch (NegocioException e) {
+            JsfUtil.addErrorMessage(e.getMessage());
+        } catch (Exception e) {
+            log.error("ERROR AL ANULAR APERTURA ANTICIPADA", e);
+            JsfUtil.addErrorMessageFromBundle("actaE.mensaje.error");
+        }
     }
 
     /** Orden oficial: conteo guardado y acta física válida cargada (el servicio lo exige). */
@@ -1607,6 +1671,8 @@ public class ActaEController implements Serializable {
         escrutinioCabecera = new EscrutinioCabeceraDTO();
         totalSufragantesAsignados = 0;
         motivoBloqueoApertura = null;
+        motivoHorarioEscrutinio = null;
+        aperturaAnticipada = false;
     }
 
     private String getPlantillaDocumento(String nombrePlantilla) {
@@ -1923,6 +1989,8 @@ public class ActaEController implements Serializable {
     private void cargarMesaSoloLectura() {
         mesaSoloLectura = true;
         motivoBloqueoApertura = null;
+        motivoHorarioEscrutinio = null;
+        aperturaAnticipada = false;
         cargarTotalSufragantes();
         Integer procesoId = procesoActivo != null ? procesoActivo.getId() : null;
         EscrutinioCabeceraDTO cabecera = escrutinioService.buscarCabeceraDTO(mesaSeleccionado.getId(), procesoId);
@@ -1956,7 +2024,7 @@ public class ActaEController implements Serializable {
     }
 
     public boolean isPuedeCargarActaFisica() {
-        return mesaSeleccionadaValida() && escrutinioCabecera != null
+        return mesaSeleccionadaValida() && escrutinioCabecera != null && motivoHorarioEscrutinio == null
                 && (isPuedeOperarActa() || isUsuarioRevisorActas())
                 && ReglasFlujoEscrutinio.permiteCargaActaFisica(escrutinioCabecera.getEstadoEscrutinio(),
                         actaFisica != null ? actaFisica.getEstadoRevision() : null);
@@ -2382,6 +2450,8 @@ public class ActaEController implements Serializable {
         totalSufragantesAsignados = 0;
         observacionApertura = "";
         motivoBloqueoApertura = null;
+        motivoHorarioEscrutinio = null;
+        aperturaAnticipada = false;
     }
 
     /**

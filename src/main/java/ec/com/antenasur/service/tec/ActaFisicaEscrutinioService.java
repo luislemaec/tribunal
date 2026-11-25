@@ -101,6 +101,9 @@ public class ActaFisicaEscrutinioService {
         Path archivo = null;
         try {
             accesoDocumental.validar(mesaId, procesoId);
+            // El acta física tampoco se carga antes del inicio del SUFRAGIO.
+            etapa = "HORARIO_SUFRAGIO";
+            disponibilidadDocumental.validarHorarioEscrutinio(procesoId);
             etapa = "IDENTIDAD_AUTENTICADA";
             Integer personaId = accesoDocumental.personaAutenticadaId();
             etapa = "ARCHIVO";

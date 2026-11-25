@@ -340,6 +340,9 @@ public final class CatalogoActividades {
 		// Reapertura de una junta completada (MiembroJRVService.reabrirJunta), con su motivo.
 		r.add(regla("Reabrió junta JRV", JRV, EXITOSO, DETALLE_ESTRUCTURADO,
 				firma("reabre_junta_jrv |", "resultado: exitoso")));
+		// Apertura registrada antes del inicio del SUFRAGIO y anulada (EscrutinioService.anularAperturaAnticipada).
+		r.add(regla("Anuló apertura anticipada", ESCRUTINIO, EXITOSO, DETALLE_ESTRUCTURADO,
+				firma("anula_apertura_anticipada |", "resultado: exitoso")));
 		// Designación aceptada desde otra mesa del padrón (MiembroJRVService.designarMiembroOtraMesa).
 		r.add(regla("Designó miembro JRV de otra mesa", JRV, EXITOSO, DETALLE_ESTRUCTURADO,
 				firma("designa_jrv_otra_mesa |", "resultado: exitoso")));
