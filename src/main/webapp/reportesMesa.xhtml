@@ -146,7 +146,7 @@
 									title="#{msg['reportesMesa.generar.todos.ayuda']}"
 									ariaLabel="#{msg['reportesMesa.generar.todos']}"
 									styleClass="rounded-button ui-button-flat ui-button-secondary"
-									disabled="#{not (fila.estados['PADRON_MESA'].puedeGenerar or fila.estados['ACTA_PARCIAL'].puedeGenerar or fila.estados['CERTIFICADOS_VOTACION'].puedeGenerar)}"
+									disabled="#{not (fila.estados['PADRON_MESA'].puedeGenerar or fila.estados['ACTA_PARCIAL'].puedeGenerar or fila.estados['CERTIFICADOS_VOTACION'].puedeGenerar or fila.estados['CREDENCIALES_JRV'].puedeGenerar)}"
 									action="#{reporteMesaController.generarDocumentosMesa(fila.mesaId, fila.recintoId)}"
 									process="@this"
 									update=":frmReportesMesa:tablaDocumentosMesas :frmGlobal:growlGlobal">
@@ -158,7 +158,7 @@
 									title="#{msg['reportesMesa.descargar.todos.ayuda']}"
 									ariaLabel="#{msg['reportesMesa.descargar.todos']}"
 									styleClass="rounded-button ui-button-flat ui-button-info"
-									disabled="#{not (fila.estados['PADRON_MESA'].puedeVisualizar or fila.estados['ACTA_PARCIAL'].puedeVisualizar or fila.estados['CERTIFICADOS_VOTACION'].puedeVisualizar or fila.estados['ACTA_FISICA_ESCRUTINIO'].puedeVisualizar)}">
+									disabled="#{not (fila.estados['PADRON_MESA'].puedeVisualizar or fila.estados['ACTA_PARCIAL'].puedeVisualizar or fila.estados['CERTIFICADOS_VOTACION'].puedeVisualizar or fila.estados['ACTA_FISICA_ESCRUTINIO'].puedeVisualizar or fila.estados['CREDENCIALES_JRV'].puedeVisualizar)}">
 									<p:fileDownload
 										value="#{reporteMesaController.descargarDocumentosMesa(fila.mesaId, fila.recintoId, fila.mesa)}" />
 								</p:commandButton>
@@ -209,6 +209,34 @@
 										process="@this"
 										update=":frmReportesMesa:dlgJunta :frmGlobal:growlGlobal"
 										oncomplete="if (args.documentoDisponible) PF('dlgJunta').show()" />
+									<!-- Credenciales oficiales de la JRV: junta completa y solo Administrador o
+										 Tribunal (DisponibilidadDocumentoMesaService); el bloqueo muestra su motivo. -->
+									<p:menuitem value="#{fila.estados['CREDENCIALES_JRV'].motivoBloqueo}"
+										title="#{fila.estados['CREDENCIALES_JRV'].motivoBloqueo}" icon="pi pi-lock"
+										disabled="true"
+										rendered="#{fila.estados['DESIGNACION_MJRV'].puedeVisualizar and not empty fila.estados['CREDENCIALES_JRV'].motivoBloqueo}" />
+									<p:menuitem value="#{msg['reportesMesa.credenciales.generar']}"
+										icon="pi pi-id-card"
+										rendered="#{fila.estados['CREDENCIALES_JRV'].puedeGenerar}"
+										action="#{reporteMesaController.generarDocumentoMesa(fila.mesaId, fila.recintoId, 'CREDENCIALES_JRV', false)}"
+										process="@this"
+										update=":frmReportesMesa:tablaDocumentosMesas :frmGlobal:growlGlobal" />
+									<p:menuitem value="#{msg['reportesMesa.credenciales.regenerar']}"
+										icon="pi pi-sync" title="#{msg['reportesMesa.accion.regenerar.ayuda']}"
+										rendered="#{fila.estados['CREDENCIALES_JRV'].puedeRegenerar}"
+										action="#{reporteMesaController.generarDocumentoMesa(fila.mesaId, fila.recintoId, 'CREDENCIALES_JRV', true)}"
+										process="@this"
+										update=":frmReportesMesa:tablaDocumentosMesas :frmGlobal:growlGlobal">
+										<p:confirm header="#{msg['reportesMesa.confirmar.regenerar.titulo']}"
+											message="#{msg['reportesMesa.credenciales.confirmar.regenerar']}"
+											icon="pi pi-exclamation-triangle" />
+									</p:menuitem>
+									<p:menuitem value="#{msg['reportesMesa.credenciales.descargar']}"
+										icon="pi pi-download" ajax="false"
+										rendered="#{fila.estados['CREDENCIALES_JRV'].puedeVisualizar}">
+										<p:fileDownload
+											value="#{reporteMesaController.descargarDocumentoMesa(fila.mesaId, fila.recintoId, 'CREDENCIALES_JRV')}" />
+									</p:menuitem>
 									<p:menuitem value="#{msg['reportesMesa.accion.gestionar.mjrv']}"
 										icon="pi pi-external-link" outcome="/mjrv" />
 								</p:submenu>

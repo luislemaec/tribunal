@@ -119,6 +119,8 @@ class CatalogoActividadesTest {
             new Caso("GENERA PADRON ELECTORAL DE MESA | PADRON-5", "Generó padrón de mesa", PADRON, EXITOSO),
             new Caso("GENERA CERTIFICADOS_VOTACION | CERT-5", "Generó certificados de votación", PADRON, EXITOSO),
             new Caso("REGENERA CERTIFICADOS_VOTACION | CERT-5", "Regeneró certificados de votación", PADRON, EXITOSO),
+            new Caso("GENERA CREDENCIALES_JRV | CREDENCIALES-JRV-5-M12", "Generó credenciales JRV", JRV, EXITOSO),
+            new Caso("REGENERA CREDENCIALES_JRV | CREDENCIALES-JRV-5-M12", "Regeneró credenciales JRV", JRV, EXITOSO),
             new Caso("GENERA CERTIFICADOS DE VOTACION | CERT-5", "Generó certificados de votación", PADRON, EXITOSO),
             new Caso("BUSCA LUGAR VOTACION 0102030405", "Consultó lugar de votación", PADRON, SIN_DATO),
             // Sistema histórico

@@ -271,6 +271,7 @@ public class ReporteMesaController implements Serializable {
 		case PADRON_MESA -> Constantes.getMensaje("reportesMesa.documento.padron.corto");
 		case ACTA_PARCIAL -> Constantes.getMensaje("reportesMesa.documento.acta.corto");
 		case CERTIFICADOS_VOTACION -> Constantes.getMensaje("reportesMesa.documento.certificados.corto");
+		case CREDENCIALES_JRV -> Constantes.getMensaje("reportesMesa.documento.credenciales.corto");
 		case ACTA_FISICA_ESCRUTINIO -> Constantes.getMensaje("reportesMesa.documento.actaFisica.corto");
 		case DESIGNACION_MJRV -> Constantes.getMensaje("reportesMesa.documento.mjrv.corto");
 		};

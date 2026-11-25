@@ -20,7 +20,7 @@ class ComandosDocumentoMesaTest {
         };
     }
     @ParameterizedTest
-    @EnumSource(value = TipoDocumentoMesa.class, names = {"PADRON_MESA", "ACTA_PARCIAL", "CERTIFICADOS_VOTACION"})
+    @EnumSource(value = TipoDocumentoMesa.class, names = {"PADRON_MESA", "ACTA_PARCIAL", "CERTIFICADOS_VOTACION", "CREDENCIALES_JRV"})
     void reutilizarDocumentoNoOmitePrecondiciones(TipoDocumentoMesa tipo) throws Exception {
         var s = new ReporteMesaService(); AccesoDocumentoMesaTest.inyectar(s, "disponibilidad", bloqueo());
         var e = assertThrows(NegocioException.class, () -> s.generarDocumentoMesa(tipo, false, 1,2,3,999,false));

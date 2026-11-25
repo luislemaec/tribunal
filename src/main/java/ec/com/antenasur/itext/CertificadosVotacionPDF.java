@@ -51,6 +51,8 @@ final class CertificadosVotacionPDF {
     private final byte[] logoSvg;
     private PdfTemplate logoTec;
     private final Image marcaAguaTec;
+    /** Emblema de CONPOCIIECH (sin la palabra): una sola imagen en el PDF, reutilizada en cada tarjeta. */
+    private final Image emblemaOrganizacion;
     private PdfTemplate patronBandas;
 
     /** Pesos de la jerarquía del certificado (fuentes compartidas de {@link TipografiaPdf}). */
@@ -78,6 +80,7 @@ final class CertificadosVotacionPDF {
     private CertificadosVotacionPDF(Recursos recursos) throws IOException, DocumentException {
         logoSvg = recursos.logo();
         marcaAguaTec = Image.getInstance(Recursos.grafico("plantilla-a4-marca-agua.png"));
+        emblemaOrganizacion = Image.getInstance(Recursos.grafico("logo-conpociiech-emblema.png"));
     }
 
     static byte[] generar(ReporteMesaDTO reporte, List<CertificadoVotacionDTO> personas,
@@ -326,21 +329,34 @@ final class CertificadosVotacionPDF {
         ColumnText.showTextAligned(cb, Element.ALIGN_LEFT, texto, izq + 6, base + 3.1f, 0);
     }
 
-    /** Identidad institucional, tipo de certificado, proceso y fórmula de certificación. */
+    /** Emblema de la organización: lado (pt) y separación del borde derecho, simétrico al logo TEC. */
+    static final float LADO_EMBLEMA = 24f;
+    private static final float MARGEN_EMBLEMA = 9f;
+
+    /**
+     * Identidad institucional, tipo de certificado, proceso y fórmula de certificación: logo TEC a la
+     * izquierda, emblema de CONPOCIIECH a la derecha y título y proceso centrados entre ambos.
+     */
     private void encabezado(PdfContentByte cb, ReporteMesaDTO reporte, float x, float y)
             throws DocumentException {
         // Logo oficial completo: sus letras sustituyen el texto institucional duplicado.
         float escalaLogo = 49 / logoTec.getWidth();
         cb.addTemplate(logoTec, escalaLogo, 0, 0, escalaLogo, x + 9, y + ALTO - 32);
-        float inicioTitulo = x + 67;
-        float anchoTitulo = ANCHO - 79;
+        // Emblema con la misma base que el logo TEC, bajo la banda superior.
+        float inicioEmblema = x + ANCHO - MARGEN_EMBLEMA - LADO_EMBLEMA;
+        emblemaOrganizacion.scaleToFit(LADO_EMBLEMA, LADO_EMBLEMA);
+        emblemaOrganizacion.setAbsolutePosition(inicioEmblema, y + ALTO - 32);
+        cb.addImage(emblemaOrganizacion);
+        float inicioTitulo = x + 61;
+        float finTitulo = inicioEmblema - 3;
+        float anchoTitulo = finTitulo - inicioTitulo;
         float centroTitulo = inicioTitulo + anchoTitulo / 2;
         ajustarYCentrar(cb, mensaje("titulo"), centroTitulo, y + ALTO - 17, anchoTitulo, 7.7f, BOLD, AZUL);
         String proceso = reporte.getProceso() != null ? texto(reporte.getProceso().getNombre()) : "";
         String subtitulo = proceso.toUpperCase(Locale.ROOT);
         ajustarYCentrar(cb, subtitulo, centroTitulo, y + ALTO - 25, anchoTitulo, 5.1f, MEDIUM, SUAVE);
-        linea(cb, x + 58, y + ALTO - 29,
-                x + ANCHO - MARGEN_TARJETA, AZUL, 0.5f);
+        // La línea va entre los dos logos, sin cruzar el emblema.
+        linea(cb, x + 58, y + ALTO - 29, finTitulo, AZUL, 0.5f);
         centrar(cb, mensaje("certifica"), x + ANCHO / 2, y + ALTO - 39, 5f, REGULAR, SUAVE);
     }
 

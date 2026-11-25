@@ -117,6 +117,12 @@ public class ReportePFD {
         }
     }
 
+    /** Credenciales oficiales de los miembros de la JRV (CR80, anverso y reverso, A4 recortable). */
+    public static byte[] generarCredencialesJrv(ReporteMesaDTO contexto,
+            List<ec.com.antenasur.dto.CredencialJrvDTO> credenciales) throws DocumentException {
+        return CredencialesJrvPDF.generar(contexto, credenciales);
+    }
+
     public static void nuevoPDF(String nombreReporte) {
         try {
             liberar();

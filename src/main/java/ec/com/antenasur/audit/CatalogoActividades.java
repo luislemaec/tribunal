@@ -410,6 +410,11 @@ public final class CatalogoActividades {
 		r.add(regla("Regeneró certificados de votación", PADRON, EXITOSO,
 				resto("regenera certificados_votacion", null, "Código"),
 				firma("regenera certificados_votacion |")));
+		// Credenciales oficiales de la JRV (reportesMesa, ReporteMesaController.generarDocumentoMesa).
+		r.add(regla("Generó credenciales JRV", JRV, EXITOSO,
+				resto("genera credenciales_jrv", null, "Código"), firma("genera credenciales_jrv |")));
+		r.add(regla("Regeneró credenciales JRV", JRV, EXITOSO,
+				resto("regenera credenciales_jrv", null, "Código"), firma("regenera credenciales_jrv |")));
 		r.add(regla("Consultó lugar de votación", PADRON, SIN_DATO,
 				resto("busca lugar votacion ", "Búsqueda", null), firma("busca lugar votacion ")));
 

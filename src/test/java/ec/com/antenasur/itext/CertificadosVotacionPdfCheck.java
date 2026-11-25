@@ -51,17 +51,25 @@ public class CertificadosVotacionPdfCheck {
             PdfReader lector = new PdfReader(pdf);
             var objetos = lector.getPageN(1).getAsDict(PdfName.RESOURCES).getAsDict(PdfName.XOBJECT);
             boolean logoVectorial = false;
+            int emblemas = 0;
             for (var clave : objetos.getKeys()) {
                 var objeto = (com.itextpdf.text.pdf.PdfDictionary) PdfReader.getPdfObject(objetos.get(clave));
                 if (PdfName.IMAGE.equals(objeto.getAsName(PdfName.SUBTYPE))) {
-                    comprobar(objeto.getAsNumber(PdfName.WIDTH).intValue() == 1580
-                            && objeto.getAsNumber(PdfName.HEIGHT).intValue() == 516,
-                            "Unico raster autorizado: marca de agua oficial");
+                    int ancho = objeto.getAsNumber(PdfName.WIDTH).intValue();
+                    int alto = objeto.getAsNumber(PdfName.HEIGHT).intValue();
+                    boolean marcaAgua = ancho == 1580 && alto == 516;
+                    boolean emblema = ancho == 300 && alto == 300;
+                    // La transparencia del PNG llega como una máscara (SMask) aparte: se cuenta solo la imagen.
+                    if (emblema && objeto.get(PdfName.SMASK) != null) emblemas++;
+                    comprobar(marcaAgua || emblema,
+                            "Rasters autorizados: marca de agua oficial y emblema de CONPOCIIECH");
                 }
                 var recursosObjeto = objeto.getAsDict(PdfName.RESOURCES);
                 if (recursosObjeto != null && recursosObjeto.getAsDict(PdfName.SHADING) != null) logoVectorial = true;
             }
             comprobar(logoVectorial, "Logo vectorial con degradado PDF");
+            // Una sola imagen del emblema por página, reutilizada en las 10 tarjetas.
+            comprobar(emblemas == 1, "Emblema de CONPOCIIECH incluido una sola vez");
             comprobar(lector.getNumberOfPages() == 2 * ((cantidad + 9) / 10), "Pares frente/reverso");
             var preferencias = lector.getCatalog().getAsDict(PdfName.VIEWERPREFERENCES);
             comprobar(PdfName.DUPLEXFLIPLONGEDGE.equals(preferencias.getAsName(PdfName.DUPLEX)), "Duplex borde largo");

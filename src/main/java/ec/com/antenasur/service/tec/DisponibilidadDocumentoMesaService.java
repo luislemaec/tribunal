@@ -155,6 +155,12 @@ public class DisponibilidadDocumentoMesaService {
             if (!d.isCerrada()) return mensaje("reportesMesa.regla.actaFisica.cierre");
             return d.getDocumentos().containsKey(tipo.getNombreTipo()) ? null : mensaje("reportesMesa.regla.actaFisica.pendiente");
         }
+        // Credenciales de la JRV: misma regla de junta que «Ver miembros» y el mismo permiso de
+        // revisor (Administrador o Tribunal) que los certificados de votación.
+        if (tipo == TipoDocumentoMesa.CREDENCIALES_JRV) {
+            if (!d.isJuntaCompleta()) return motivoJunta(d, false);
+            return revisor ? null : mensaje("reportesMesa.credenciales.no.autorizado");
+        }
         if (tipo == TipoDocumentoMesa.DESIGNACION_MJRV || tipo == TipoDocumentoMesa.ACTA_PARCIAL) {
             if (!d.isJuntaCompleta()) return motivoJunta(d, tipo == TipoDocumentoMesa.ACTA_PARCIAL);
         }

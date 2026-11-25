@@ -135,6 +135,8 @@ public class ReporteMesaService {
 				regenerar);
 		case CERTIFICADOS_VOTACION -> generarCertificados(procesoId, recintoId, mesaId, personaId,
 				presidenteRestringido, regenerar);
+		case CREDENCIALES_JRV -> generarCredencialesJrv(procesoId, recintoId, mesaId, personaId,
+				presidenteRestringido, regenerar);
 		case ACTA_FISICA_ESCRUTINIO, DESIGNACION_MJRV -> throw new NegocioException(
 				mensaje("reportesMesa.error.documento.no.generable"));
 		};
@@ -348,6 +350,91 @@ public class ReporteMesaService {
 		}
 		return almacenar(contexto, tipo, codigo, ".pdf", "application/pdf", contenido, "certificados-votacion", huella,
 				regenerar);
+	}
+
+	/** Tipo documental de las credenciales de la JRV (migración V15). */
+	public static final String TIPO_CREDENCIALES_JRV = "CREDENCIALES JRV DE MESA";
+
+	/**
+	 * Credenciales oficiales de los miembros de la JRV de la mesa en el proceso: un PDF por mesa,
+	 * con versiones. Exige la junta completa (las 4 dignidades) y el permiso de revisor, validados
+	 * por {@link DisponibilidadDocumentoMesaService}. Si los datos no cambiaron y no se pide
+	 * regenerar, devuelve el documento vigente (sin duplicar).
+	 */
+	private DocumentoDTO generarCredencialesJrv(Integer procesoId, Integer recintoId, Integer mesaId,
+			Integer personaId, boolean presidenteRestringido, boolean regenerar) {
+		disponibilidad.validar(TipoDocumentoMesa.CREDENCIALES_JRV, procesoId, recintoId, mesaId, true);
+		ProcesoElectoral proceso = procesoId != null ? procesoFacade.find(procesoId) : null;
+		Mesa mesa = mesaId != null ? mesaFacade.buscarDetallePorId(mesaId) : null;
+		validarSeleccion(proceso, recintoId, mesa);
+		validarAcceso(mesaId, procesoId, personaId, presidenteRestringido);
+		List<MiembroJRVDTO> miembros = new ArrayList<>(miembroJrvService.listarDTOsPorMesaProceso(mesaId, procesoId));
+		if (!miembroJrvService.consultarEstadoJunta(mesaId, procesoId).isCompleta() || miembros.isEmpty()) {
+			throw new NegocioException(mensaje("reportesMesa.regla.jrv"));
+		}
+		// Orden de la junta: Presidente, Secretario, Tesorero, Vocal.
+		miembros.sort(java.util.Comparator.comparingInt(m -> ordenDignidad(m.getCargoNombre())));
+		ReporteMesaDTO contexto = new ReporteMesaDTO();
+		contexto.setProceso(ProcesoElectoralDTO.fromEntity(proceso));
+		contexto.setMesa(MesaDTO.fromEntity(mesa));
+		contexto.setRecinto(RecintoDTO.fromEntity(mesa.getRecinto()));
+		StringBuilder fuente = contextoBase(contexto);
+		for (MiembroJRVDTO m : miembros) {
+			var persona = m.getIglesiaPersona() != null ? m.getIglesiaPersona().getPersona() : null;
+			fuente.append('|').append(m.getId()).append(':').append(m.getCargoNombre()).append(':')
+					.append(persona != null ? persona.getDocumento() + ':' + persona.getApellidos() + ':' + persona.getNombres()
+							: "");
+		}
+		String huella = hash(fuente.toString());
+		TipoDocumento tipo = obtenerTipo(TIPO_CREDENCIALES_JRV);
+		documentoFacade.bloquearMesaParaVersion(mesaId);
+		Documentos vigente = buscarDocumentoVigente(mesaId, procesoId, tipo.getId(), huella);
+		if (!regenerar && vigente != null) {
+			return toDocumentoDisponible(vigente);
+		}
+		int version = documentoFacade.siguienteVersionMesaProcesoTipo(mesaId, procesoId, tipo.getId());
+		List<ec.com.antenasur.dto.CredencialJrvDTO> credenciales = new ArrayList<>();
+		java.util.Set<String> personas = new java.util.HashSet<>();
+		for (MiembroJRVDTO m : miembros) {
+			var persona = m.getIglesiaPersona() != null ? m.getIglesiaPersona().getPersona() : null;
+			if (persona == null || !personas.add(String.valueOf(persona.getDocumento()))) {
+				throw new NegocioException(mensaje("reportesMesa.credenciales.duplicados"));
+			}
+			credenciales.add(new ec.com.antenasur.dto.CredencialJrvDTO(persona.getApellidos(), persona.getNombres(),
+					persona.getDocumento(), m.getCargoNombre(),
+					folioCredencial(procesoId, mesaId, m.getCargoNombre(), version)));
+		}
+		String codigo = "CREDENCIALES-JRV-" + procesoId + "-M" + mesaId + "-"
+				+ LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")) + "-" + sufijo();
+		byte[] contenido;
+		try {
+			contenido = ReportePFD.generarCredencialesJrv(contexto, credenciales);
+		} catch (Exception e) {
+			throw new NegocioException(mensaje("reportesMesa.credenciales.error"));
+		}
+		return almacenar(contexto, tipo, codigo, ".pdf", "application/pdf", contenido, "credenciales-jrv", huella,
+				regenerar, version, null, nombreCredenciales(contexto, version));
+	}
+
+	/**
+	 * Folio de la credencial, impreso y codificado en el Code 128: proceso, mesa, dignidad y versión
+	 * del documento, p. ej. {@code CJ-PE05-M012-PRE-V01}. Es único (una dignidad por mesa y proceso) y
+	 * no contiene datos personales. La mesa identifica de forma única su recinto.
+	 */
+	static String folioCredencial(Integer procesoId, Integer mesaId, String cargo, int version) {
+		String dignidad = MiembroJRVService.normalizarCargo(cargo);
+		String abreviatura = dignidad.length() >= 3 ? dignidad.substring(0, 3) : dignidad;
+		return String.format(java.util.Locale.ROOT, "CJ-PE%02d-M%03d-%s-V%02d", procesoId, mesaId, abreviatura, version);
+	}
+
+	private static int ordenDignidad(String cargo) {
+		int indice = MiembroJRVService.DIGNIDADES_OBLIGATORIAS.indexOf(MiembroJRVService.normalizarCargo(cargo));
+		return indice < 0 ? Integer.MAX_VALUE : indice;
+	}
+
+	/** Nombre de descarga: Credenciales_JRV_Mesa_<mesa>_V<n>. */
+	static String nombreCredenciales(ReporteMesaDTO reporte, int version) {
+		return nombrePadron(reporte, version).replaceFirst("^Padron_Mesa_", "Credenciales_JRV_Mesa_");
 	}
 
 	private List<EscrutinioDTO> listarResultadosCompletos(Integer mesaId, Integer procesoId, MesaDTO mesa) {

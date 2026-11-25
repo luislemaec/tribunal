@@ -8,6 +8,8 @@ public enum TipoDocumentoMesa {
     ACTA_PARCIAL(Constantes.TIPO_ACTA_PARCIAL_ESCRUTINIO),
     CERTIFICADOS_VOTACION("CERTIFICADOS DE VOTACION DE MESA"),
     ACTA_FISICA_ESCRUTINIO("ACTA FISICA DE ESCRUTINIO"),
+    /** Credenciales oficiales de los miembros de la JRV (un PDF por mesa). */
+    CREDENCIALES_JRV("CREDENCIALES JRV DE MESA"),
     DESIGNACION_MJRV(null);
 
     private final String nombreTipo;
@@ -21,7 +23,8 @@ public enum TipoDocumentoMesa {
     }
 
     public boolean isDocumentoGenerable() {
-        return this == PADRON_MESA || this == ACTA_PARCIAL || this == CERTIFICADOS_VOTACION;
+        return this == PADRON_MESA || this == ACTA_PARCIAL || this == CERTIFICADOS_VOTACION
+                || this == CREDENCIALES_JRV;
     }
 
     public boolean isDocumentoConsultable() {
