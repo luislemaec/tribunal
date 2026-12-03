@@ -197,18 +197,31 @@
                             <p class="text-600 mt-0">#{msg['gestionPadron.simple.iglesias.ayuda']}</p>
                             <!-- Amplía el listado a otras parroquias del cantón del recinto; recarga solo esta
                                  tabla y la mesa sigue seleccionada. El servicio valida la misma regla al asignar. -->
-                            <div class="padron-otras-parroquias">
-                                <p:selectBooleanCheckbox id="incluirOtrasParroquias"
-                                                         value="#{gestionPadronController.incluirOtrasParroquias}"
-                                                         itemLabel="#{msg['padron.otras.parroquias']}">
-                                    <p:ajax listener="#{gestionPadronController.cambiarIncluirOtrasParroquias}" process="@this"
-                                            update="iglesiasDisponibles"/>
-                                </p:selectBooleanCheckbox>
-                                <small class="text-600">#{msg['padron.otras.parroquias.ayuda']}</small>
+                            <!-- Dos opciones independientes y combinables (desactivadas por defecto). La referencia
+                                 es siempre el recinto de la mesa seleccionada; una iglesia aparece una sola vez. -->
+                            <div class="padron-opciones-ubicacion">
+                                <div class="padron-otras-parroquias">
+                                    <p:selectBooleanCheckbox id="incluirOtrasParroquias"
+                                                             value="#{gestionPadronController.incluirOtrasParroquias}"
+                                                             itemLabel="#{msg['padron.otras.parroquias']}">
+                                        <p:ajax listener="#{gestionPadronController.cambiarIncluirOtrasParroquias}" process="@this"
+                                                update="iglesiasDisponibles"/>
+                                    </p:selectBooleanCheckbox>
+                                    <small class="text-600">#{msg['padron.otras.parroquias.ayuda']}</small>
+                                </div>
+                                <div class="padron-otras-parroquias">
+                                    <p:selectBooleanCheckbox id="incluirOtrosCantones"
+                                                             value="#{gestionPadronController.incluirOtrosCantones}"
+                                                             itemLabel="#{msg['padron.otros.cantones']}">
+                                        <p:ajax listener="#{gestionPadronController.cambiarIncluirOtrosCantones}" process="@this"
+                                                update="iglesiasDisponibles"/>
+                                    </p:selectBooleanCheckbox>
+                                    <small class="text-600">#{msg['padron.otros.cantones.ayuda']}</small>
+                                </div>
                             </div>
                             <p:dataTable id="iglesiasDisponibles" value="#{gestionPadronController.iglesiasDisponibles}" var="iglesia"
                                          rowKey="#{iglesia.id}" paginator="true" rows="8" paginatorPosition="bottom" reflow="true"
-                                         rowStyleClass="#{iglesia.otraParroquia ? 'padron-fila--otra-parroquia' : null}"
+                                         rowStyleClass="#{iglesia.otroCanton ? 'padron-fila--otro-canton' : iglesia.otraParroquia ? 'padron-fila--otra-parroquia' : null}"
                                          emptyMessage="#{msg['padron.empty.iglesias.disponibles']}" styleClass="ui-datatable-striped ui-datatable-sm">
                                 <p:column headerText="#{msg['gestionPadron.iglesia']}" filterBy="#{iglesia.nombre}" filterMatchMode="contains" sortBy="#{iglesia.nombre}">
                                     <h:outputText value="#{iglesia.nombre}"/>
@@ -225,8 +238,8 @@
                                         <ui:param name="iglesia" value="#{iglesia}"/>
                                     </ui:include>
                                 </p:column>
-                                <p:column headerText="#{msg['padron.col.procedencia']}" rendered="#{gestionPadronController.incluirOtrasParroquias}"
-                                          sortBy="#{iglesia.otraParroquia}" style="width:9rem">
+                                <p:column headerText="#{msg['padron.col.procedencia']}" rendered="#{gestionPadronController.ampliaUbicacion}"
+                                          sortBy="#{iglesia.otroCanton ? 2 : iglesia.otraParroquia ? 1 : 0}" style="width:9rem">
                                     <ui:include src="/WEB-INF/padronProcedencia.xhtml">
                                         <ui:param name="iglesia" value="#{iglesia}"/>
                                     </ui:include>
@@ -240,7 +253,7 @@
                                                      process="@this" disabled="#{not gestionPadronController.puedeEditar}"
                                                      update=":frmPadron:pnlAvance :frmPadron:tabsPadron:consulta :frmPadron:tabsPadron:iglesiasDisponibles :frmPadron:tabsPadron:iglesiasAsignadas :frmPadron:contexto :frmGlobal:growlGlobal">
                                         <p:confirm header="#{msg['gestionPadron.confirmar']}"
-                                                   message="#{iglesia.nombre}#{empty iglesia.comunidad ? '' : ' ('.concat(iglesia.comunidad).concat(')')}: #{msg['gestionPadron.simple.confirmar.asignar']}#{iglesia.otraParroquia and not empty iglesia.parroquia ? ' '.concat(msg['padron.confirmar.otra.parroquia']).concat(' ').concat(iglesia.parroquia).concat('.') : ''}"
+                                                   message="#{iglesia.nombre}#{empty iglesia.comunidad ? '' : ' ('.concat(iglesia.comunidad).concat(')')}: #{msg['gestionPadron.simple.confirmar.asignar']}#{iglesia.otroCanton ? ' '.concat(msg['padron.confirmar.otro.canton']).concat(' ').concat(empty iglesia.canton ? '—' : iglesia.canton).concat(' (').concat(msg['gestionPadron.parroquia']).concat(' ').concat(empty iglesia.parroquia ? '—' : iglesia.parroquia).concat(').') : iglesia.otraParroquia and not empty iglesia.parroquia ? ' '.concat(msg['padron.confirmar.otra.parroquia']).concat(' ').concat(iglesia.parroquia).concat('.') : ''}"
                                                    icon="pi pi-exclamation-triangle"/>
                                     </p:commandButton>
                                 </p:column>
@@ -253,7 +266,7 @@
                             <p class="text-600 mt-0">#{msg['gestionPadron.simple.iglesias.ayuda']}</p>
                             <p:dataTable id="iglesiasAsignadas" value="#{gestionPadronController.iglesiasAsignadas}" var="iglesia"
                                          rowKey="#{iglesia.id}" paginator="true" rows="8" paginatorPosition="bottom" reflow="true"
-                                         rowStyleClass="#{iglesia.otraParroquia ? 'padron-fila--otra-parroquia' : null}"
+                                         rowStyleClass="#{iglesia.otroCanton ? 'padron-fila--otro-canton' : iglesia.otraParroquia ? 'padron-fila--otra-parroquia' : null}"
                                          emptyMessage="#{msg['padron.empty.iglesias.asignadas']}" styleClass="ui-datatable-striped ui-datatable-sm">
                                 <p:column headerText="#{msg['gestionPadron.iglesia']}" filterBy="#{iglesia.nombre}" filterMatchMode="contains" sortBy="#{iglesia.nombre}">
                                     <h:outputText value="#{iglesia.nombre}"/>

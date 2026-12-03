@@ -196,41 +196,74 @@ public class GestionPadronFacade extends AbstractFacade<Padron, Integer> {
      */
     public List<ec.com.antenasur.dto.IglesiaPadronDTO> resumenIglesias(Integer mesa, Integer proceso, boolean asignadas,
             boolean incluirOtrasParroquias) {
+        return resumenIglesias(mesa, proceso, asignadas, incluirOtrasParroquias, false);
+    }
+
+    /**
+     * Disponibles: la parroquia del recinto siempre; con {@code incluirOtrasParroquias} también las demás
+     * parroquias de su cantón; con {@code incluirOtrosCantones} también los demás cantones de su provincia.
+     * Las condiciones se unen con OR en una sola consulta agrupada por iglesia: ninguna aparece dos veces.
+     * Orden: misma parroquia, mismo cantón, otros cantones; luego cantón e iglesia.
+     */
+    public List<ec.com.antenasur.dto.IglesiaPadronDTO> resumenIglesias(Integer mesa, Integer proceso, boolean asignadas,
+            boolean incluirOtrasParroquias, boolean incluirOtrosCantones) {
         Object[] ubicacion = ubicacionRecinto(mesa);
         if (ubicacion == null || ubicacion[0] == null) {
             return List.of();
         }
         Integer parroquia = (Integer) ubicacion[0];
         Integer canton = (Integer) ubicacion[1];
-        boolean porCanton = !asignadas && incluirOtrasParroquias && canton != null;
+        Integer provincia = (Integer) ubicacion[2];
+        boolean otrasParroquias = !asignadas && incluirOtrasParroquias && canton != null;
+        boolean otrosCantones = !asignadas && incluirOtrosCantones && canton != null && provincia != null;
+        String alcance = alcanceUbicacion(otrasParroquias, otrosCantones);
         String campos = "SELECT new ec.com.antenasur.dto.IglesiaPadronDTO(i.id, i.nombre, i.comunidad, ca.name, pa.name,"
-                + " CASE WHEN pa.id = :parroquia THEN TRUE ELSE FALSE END, COUNT(";
+                + " CASE WHEN pa.id = :parroquia THEN TRUE ELSE FALSE END,"
+                + " CASE WHEN ca.id = :canton THEN TRUE ELSE FALSE END, COUNT(";
         String geografia = " LEFT JOIN i.ubicacion pa LEFT JOIN pa.geograp ca";
         String jpql = asignadas
                 ? campos + "p.id)) FROM Padron p JOIN p.iglesiaPersona ip JOIN ip.iglesia i" + geografia
                     + " WHERE p.estado = TRUE AND p.mesa.id = :mesa AND p.proceso.id = :proceso"
                 : campos + "ip.id)) FROM IglesiaPersona ip JOIN ip.iglesia i" + geografia
                     + " WHERE ip.estado = TRUE AND ip.habilitadoPadron = TRUE AND ip.persona.estado = TRUE AND i.estado = TRUE"
-                    + (porCanton ? " AND ca.id = :canton" : " AND pa.id = :parroquia")
+                    + alcance
                     + " AND NOT EXISTS (SELECT p.id FROM Padron p WHERE p.estado = TRUE AND p.proceso.id = :proceso"
                     + " AND p.iglesiaPersona.iglesia.id = i.id AND p.mesa.id <> :mesa)"
                     + " AND NOT EXISTS (SELECT p.id FROM Padron p WHERE p.estado = TRUE AND p.proceso.id = :proceso"
                     + " AND p.iglesiaPersona.persona.id = ip.persona.id AND p.mesa.id = :mesa)";
         var consulta = getEntityManager().createQuery(jpql
-                + " GROUP BY i.id, i.nombre, i.comunidad, ca.name, pa.name, pa.id"
-                + " ORDER BY CASE WHEN pa.id = :parroquia THEN 0 ELSE 1 END, i.nombre",
+                + " GROUP BY i.id, i.nombre, i.comunidad, ca.name, pa.name, pa.id, ca.id"
+                + " ORDER BY CASE WHEN pa.id = :parroquia THEN 0 WHEN ca.id = :canton THEN 1 ELSE 2 END, ca.name, i.nombre",
                 ec.com.antenasur.dto.IglesiaPadronDTO.class)
-                .setParameter("mesa", mesa).setParameter("proceso", proceso).setParameter("parroquia", parroquia);
-        if (porCanton) {
-            consulta.setParameter("canton", canton);
+                .setParameter("mesa", mesa).setParameter("proceso", proceso).setParameter("parroquia", parroquia)
+                // Un id imposible si el recinto no tiene cantón: la marca «mismo cantón» queda en falso sin error.
+                .setParameter("canton", canton != null ? canton : -1);
+        if (otrosCantones) {
+            consulta.setParameter("provincia", provincia);
         }
         return consulta.getResultList();
     }
 
-    /** [parroquia, cantón] del recinto de la mesa; null si la mesa no existe. */
+    /**
+     * Condición de ubicación de las iglesias disponibles para las cuatro combinaciones de las dos opciones:
+     * siempre la parroquia del recinto, más (OR) las otras parroquias del cantón y/o los otros cantones de la
+     * provincia. Con OR sobre una misma fila por iglesia no hay duplicados.
+     */
+    static String alcanceUbicacion(boolean otrasParroquias, boolean otrosCantones) {
+        StringBuilder alcance = new StringBuilder(" AND (pa.id = :parroquia");
+        if (otrasParroquias) {
+            alcance.append(" OR ca.id = :canton");
+        }
+        if (otrosCantones) {
+            alcance.append(" OR (ca.id <> :canton AND ca.geograp.id = :provincia)");
+        }
+        return alcance.append(")").toString();
+    }
+
+    /** [parroquia, cantón, provincia] del recinto de la mesa; null si la mesa no existe. */
     private Object[] ubicacionRecinto(Integer mesa) {
-        List<Object[]> filas = getEntityManager().createQuery("SELECT pa.id, ca.id FROM Mesa m JOIN m.recinto r"
-                + " JOIN r.ubicacion pa LEFT JOIN pa.geograp ca WHERE m.id = :mesa", Object[].class)
+        List<Object[]> filas = getEntityManager().createQuery("SELECT pa.id, ca.id, pr.id FROM Mesa m JOIN m.recinto r"
+                + " JOIN r.ubicacion pa LEFT JOIN pa.geograp ca LEFT JOIN ca.geograp pr WHERE m.id = :mesa", Object[].class)
                 .setParameter("mesa", mesa).getResultList();
         return filas.isEmpty() ? null : filas.get(0);
     }

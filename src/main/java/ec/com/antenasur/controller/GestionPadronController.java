@@ -96,6 +96,15 @@ public class GestionPadronController implements Serializable {
     @Setter
     private boolean incluirOtrasParroquias;
 
+    /**
+     * «Mostrar iglesias de otros cantones»: amplía Iglesias disponibles a los otros cantones de la
+     * provincia del recinto. Independiente de la anterior y combinable; con ella activa, el servicio
+     * admite asignar una iglesia de otro cantón de la misma provincia.
+     */
+    @Getter
+    @Setter
+    private boolean incluirOtrosCantones;
+
     /** El cronograma permite asignar y retirar para este usuario (se evalúa al abrir la vista). */
     @Getter
     private boolean edicionPermitida;
@@ -248,16 +257,30 @@ public class GestionPadronController implements Serializable {
     }
 
     private void cargarIglesias() {
-        iglesiasDisponibles = new ArrayList<>(service.resumenIglesias(filtro.getMesaId(), filtro.getProcesoId(),
-                false, incluirOtrasParroquias));
+        cargarDisponibles();
         iglesiasAsignadas = new ArrayList<>(service.resumenIglesias(filtro.getMesaId(), filtro.getProcesoId(),
                 true, false));
     }
 
+    private void cargarDisponibles() {
+        iglesiasDisponibles = new ArrayList<>(service.resumenIglesias(filtro.getMesaId(), filtro.getProcesoId(),
+                false, incluirOtrasParroquias, incluirOtrosCantones));
+        primeraDisponible = 0;
+    }
+
     /** Casilla de otras parroquias: recarga solo las disponibles; la mesa sigue seleccionada. */
     public void cambiarIncluirOtrasParroquias() {
-        iglesiasDisponibles = new ArrayList<>(service.resumenIglesias(filtro.getMesaId(), filtro.getProcesoId(),
-                false, incluirOtrasParroquias));
+        cargarDisponibles();
+    }
+
+    /** Casilla de otros cantones: recarga solo las disponibles; la mesa sigue seleccionada. */
+    public void cambiarIncluirOtrosCantones() {
+        cargarDisponibles();
+    }
+
+    /** Alguna de las dos opciones amplía el listado: se muestra la columna Procedencia. */
+    public boolean isAmpliaUbicacion() {
+        return incluirOtrasParroquias || incluirOtrosCantones;
     }
 
     public void asignarIglesia(Integer id) {
@@ -327,7 +350,7 @@ public class GestionPadronController implements Serializable {
     public void asignarSeleccionados() {
         try {
             int n = service.asignarIglesia(filtro.getProcesoId(), filtro.getRecintoId(), filtro.getMesaId(),
-                    filtro.getIglesiaId());
+                    filtro.getIglesiaId(), incluirOtrosCantones);
             asignar = new ArrayList<>();
             actualizarResumen();
             recalcularAvance();

@@ -34,3 +34,6 @@
    «Otra parroquia» de Procedencia y la columna Ubicación la dicen en texto. */
 .padron-vista .padron-otras-parroquias { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; margin-bottom: .5rem; }
 .padron-vista .ui-datatable tbody.ui-datatable-data > tr.padron-fila--otra-parroquia > td { background: var(--tec-primary-bg); }
+.padron-vista .ui-datatable tbody.ui-datatable-data > tr.padron-fila--otro-canton > td { background: var(--tec-warn-bg, #fff7ed); }
+.padron-vista .padron-opciones-ubicacion { display: flex; flex-direction: column; gap: .25rem; margin-bottom: .75rem; }
+.padron-vista .padron-opciones-ubicacion .padron-otras-parroquias { margin-bottom: 0; }

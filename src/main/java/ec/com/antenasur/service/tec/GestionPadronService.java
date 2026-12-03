@@ -51,8 +51,18 @@ public class GestionPadronService {
      */
     public List<ec.com.antenasur.dto.IglesiaPadronDTO> resumenIglesias(Integer mesa, Integer proceso, boolean asignadas,
             boolean incluirOtrasParroquias) {
+        return resumenIglesias(mesa, proceso, asignadas, incluirOtrasParroquias, false);
+    }
+
+    /**
+     * @param incluirOtrasParroquias amplía las disponibles a las otras parroquias del cantón del recinto.
+     * @param incluirOtrosCantones   amplía las disponibles a los otros cantones de la provincia del recinto.
+     *        Ambas son independientes y combinables; una iglesia aparece una sola vez.
+     */
+    public List<ec.com.antenasur.dto.IglesiaPadronDTO> resumenIglesias(Integer mesa, Integer proceso, boolean asignadas,
+            boolean incluirOtrasParroquias, boolean incluirOtrosCantones) {
         return mesa == null || proceso == null ? List.of()
-                : facade.resumenIglesias(mesa, proceso, asignadas, incluirOtrasParroquias);
+                : facade.resumenIglesias(mesa, proceso, asignadas, incluirOtrasParroquias, incluirOtrosCantones);
     }
 
     /** Las escrituras del padron estan permitidas para el usuario actual segun el cronograma. */
@@ -66,6 +76,15 @@ public class GestionPadronService {
      * pequena, sin abrir la asignacion a cualquier parroquia de la provincia.
      */
     static boolean ubicacionPermitida(Iglesia iglesia, Recinto recinto) {
+        return ubicacionPermitida(iglesia, recinto, false);
+    }
+
+    /**
+     * Con {@code permitirOtrosCantones} (opción «Mostrar iglesias de otros cantones», confirmada por el
+     * usuario) se admite además una iglesia de otro cantón de la <em>misma provincia</em> del recinto.
+     * Nunca de otra provincia.
+     */
+    static boolean ubicacionPermitida(Iglesia iglesia, Recinto recinto, boolean permitirOtrosCantones) {
         Geograp parroquiaIglesia = iglesia == null ? null : iglesia.getUbicacion();
         Geograp parroquiaRecinto = recinto == null ? null : recinto.getUbicacion();
         if (parroquiaIglesia == null || parroquiaRecinto == null) {
@@ -76,7 +95,16 @@ public class GestionPadronService {
         }
         Geograp cantonIglesia = parroquiaIglesia.getGeograp();
         Geograp cantonRecinto = parroquiaRecinto.getGeograp();
-        return cantonIglesia != null && cantonRecinto != null && cantonIglesia.getId().equals(cantonRecinto.getId());
+        if (cantonIglesia == null || cantonRecinto == null) {
+            return false;
+        }
+        if (cantonIglesia.getId().equals(cantonRecinto.getId())) {
+            return true;
+        }
+        Geograp provinciaIglesia = cantonIglesia.getGeograp();
+        Geograp provinciaRecinto = cantonRecinto.getGeograp();
+        return permitirOtrosCantones && provinciaIglesia != null && provinciaRecinto != null
+                && provinciaIglesia.getId().equals(provinciaRecinto.getId());
     }
 
     /** Avance global del padron del proceso; vacio si todavia no hay proceso activo. */
@@ -128,14 +156,41 @@ public class GestionPadronService {
     }
 
     public int asignarIglesia(Integer proceso, Integer recinto, Integer mesa, Integer iglesia) {
+        return asignarIglesia(proceso, recinto, mesa, iglesia, false);
+    }
+
+    /**
+     * @param permitirOtrosCantones la opción «Mostrar iglesias de otros cantones» está activa: admite una
+     *        iglesia de otro cantón de la misma provincia (ubicacionPermitida); la bitácora lo registra.
+     */
+    public int asignarIglesia(Integer proceso, Integer recinto, Integer mesa, Integer iglesia,
+            boolean permitirOtrosCantones) {
         validarContexto(proceso, recinto, mesa);
         if (iglesia == null) error("seleccion");
         if (facade.iglesiaEnOtraMesa(iglesia, mesa, proceso)) error("iglesia.otra.mesa");
         List<Integer> ids = facade.habilitadosPendientes(iglesia, mesa, proceso);
         if (ids.isEmpty()) error("iglesia.sin.pendientes");
-        List<Padron> registros = asignarRegistros(proceso, recinto, mesa, iglesia, ids);
-        registrarBitacora("ASIGNA_IGLESIA_PADRON", registros, registros.size());
+        List<Padron> registros = asignarRegistros(proceso, recinto, mesa, iglesia, ids, permitirOtrosCantones);
+        registrarBitacora("ASIGNA_IGLESIA_PADRON", registros, registros.size(), notaOtroCanton(registros));
         return registros.size();
+    }
+
+    /** «; Cantón de la iglesia: X (otro cantón)» si la iglesia asignada no es del cantón del recinto. */
+    private static String notaOtroCanton(List<Padron> registros) {
+        if (registros == null || registros.isEmpty()) {
+            return "";
+        }
+        Padron p = registros.get(0);
+        Geograp parroquiaIglesia = p.getIglesiaPersona() != null && p.getIglesiaPersona().getIglesia() != null
+                ? p.getIglesiaPersona().getIglesia().getUbicacion() : null;
+        Geograp parroquiaRecinto = p.getMesa() != null && p.getMesa().getRecinto() != null
+                ? p.getMesa().getRecinto().getUbicacion() : null;
+        Geograp cantonIglesia = parroquiaIglesia != null ? parroquiaIglesia.getGeograp() : null;
+        Geograp cantonRecinto = parroquiaRecinto != null ? parroquiaRecinto.getGeograp() : null;
+        if (cantonIglesia == null || cantonRecinto == null || cantonIglesia.getId().equals(cantonRecinto.getId())) {
+            return "";
+        }
+        return "; Cantón de la iglesia: " + texto(cantonIglesia.getName()) + " (otro cantón)";
     }
 
     public int retirarIglesia(Integer proceso, Integer recinto, Integer mesa, Integer iglesia) {
@@ -163,6 +218,11 @@ public class GestionPadronService {
      * Envers (padron_aud). Solo tras completar la operación; si falla, la transacción se revierte.
      */
     private void registrarBitacora(String accion, List<Padron> registros, int cantidad) {
+        registrarBitacora(accion, registros, cantidad, "");
+    }
+
+    /** {@code nota}: dato adicional al final del detalle (p. ej. iglesia de otro cantón); nunca desplaza la cantidad. */
+    private void registrarBitacora(String accion, List<Padron> registros, int cantidad, String nota) {
         if (registros == null || registros.isEmpty()) {
             return;
         }
@@ -179,11 +239,12 @@ public class GestionPadronService {
         String recinto = primero.getMesa() != null && primero.getMesa().getRecinto() != null
                 ? texto(primero.getMesa().getRecinto().getNombre()) : "—";
         String prefijo = accion + " | MÓDULO: PADRÓN; RESULTADO: EXITOSO; DETALLE: Iglesia: ";
-        String sufijo = "; Recinto: " + recinto + "; Mesa: " + mesa + "; Electores: " + cantidad;
+        String extra = nota == null ? "" : nota;
+        String sufijo = "; Recinto: " + recinto + "; Mesa: " + mesa + "; Electores: " + cantidad + extra;
         int disponible = Math.max(0, LARGO_ACTIVIDAD - prefijo.length() - sufijo.length());
         if (disponible < 10) {
             // Recinto muy largo: se acorta el recinto y nunca la cantidad.
-            sufijo = "; Mesa: " + mesa + "; Electores: " + cantidad;
+            sufijo = "; Mesa: " + mesa + "; Electores: " + cantidad + extra;
             disponible = Math.max(0, LARGO_ACTIVIDAD - prefijo.length() - sufijo.length());
         }
         Proceso actividad = new Proceso(ipActual());
@@ -209,6 +270,11 @@ public class GestionPadronService {
 
     private List<Padron> asignarRegistros(Integer procesoId, Integer recintoId, Integer mesaId, Integer iglesiaId,
             List<Integer> ids) {
+        return asignarRegistros(procesoId, recintoId, mesaId, iglesiaId, ids, false);
+    }
+
+    private List<Padron> asignarRegistros(Integer procesoId, Integer recintoId, Integer mesaId, Integer iglesiaId,
+            List<Integer> ids, boolean permitirOtrosCantones) {
         ProcesoElectoral proceso = validarContexto(procesoId, recintoId, mesaId);
         validarIds(ids);
         if (iglesiaId == null) error("seleccion");
@@ -220,7 +286,8 @@ public class GestionPadronService {
                     || ip.getPersona() == null || !Boolean.TRUE.equals(ip.getPersona().getEstado())
                     || ip.getIglesia() == null || !Boolean.TRUE.equals(ip.getIglesia().getEstado())
                     || !iglesiaId.equals(ip.getIglesia().getId())
-                    || !ubicacionPermitida(ip.getIglesia(), mesa.getRecinto())) error("miembro.invalido");
+                    || !ubicacionPermitida(ip.getIglesia(), mesa.getRecinto(), permitirOtrosCantones))
+                error("miembro.invalido");
         }
         List<Integer> personas = miembros.stream().map(ip -> ip.getPersona().getId()).distinct().toList();
         if (personas.size() != miembros.size()) error("duplicado");
