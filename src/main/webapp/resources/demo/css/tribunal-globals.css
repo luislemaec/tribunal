@@ -875,28 +875,6 @@ html body .ui-tag .ui-tag-icon { color:inherit; font-size:var(--tec-fs-2xs); }
 
 .tec-dialog.ui-dialog .ui-dialog-content { padding-top:.75rem; }
 
-/* Aviso de actualización de miembros (IglesiaAdmin; /WEB-INF/avisoMiembros.xhtml, Dashboard y Personas).
-   Cada indicador es un p:staticMessage con los colores de mensaje del tema: la cantidad (summary)
-   queda destacada y alineada en columna, seguida de la descripción (detail). */
-.tec-aviso-miembros__intro { margin:0 0 .75rem; color:var(--text-color); font-size:var(--tec-fs-md); }
-
-.tec-aviso-miembros__lista { display:flex; flex-direction:column; gap:.375rem; margin:0 0 .9rem; }
-
-html body .tec-aviso-miembros__lista .ui-message { display:flex; align-items:center; gap:.5rem; width:100%; margin:0; padding:.45rem .6rem; border-radius:var(--tec-radius-sm); font-size:var(--tec-fs-md); line-height:var(--tec-lh-tight); }
-
-html body .tec-aviso-miembros__lista .ui-message [class$="-summary"] { flex:0 0 auto; min-width:1.75rem; font-weight:var(--tec-fw-bold); text-align:right; font-variant-numeric:tabular-nums; }
-
-html body .tec-aviso-miembros__lista .ui-message [class$="-detail"] { margin-left:0 !important; }
-
-/* Icono de ancho fijo: cada severidad usa un glifo distinto y así las cantidades quedan alineadas. */
-html body .tec-aviso-miembros__lista .ui-message [class$="-icon"] { flex:0 0 1rem; text-align:center; }
-
-.tec-aviso-miembros__accion { padding:.6rem .75rem; border-radius:var(--tec-radius-sm); background:var(--surface-50); border:1px solid var(--surface-border); }
-
-.tec-aviso-miembros__accion p { margin:.2rem 0 0; color:var(--text-color-secondary); font-size:var(--tec-fs-xs); line-height:var(--tec-lh-base); }
-
-.tec-aviso-miembros__subtitulo { color:var(--text-color); font-size:var(--tec-fs-md); font-weight:var(--tec-fw-medium); }
-
 /* Móvil: PrimeFaces pasa la tabla a tarjetas (reflow) por debajo de 640px.
    La celda marcada con tec-col-primary encabeza la tarjeta. */
 @media (max-width:640px) {
@@ -951,7 +929,6 @@ html body .sun-editor .se-tooltip:hover .se-tooltip-inner, html body .sun-editor
    - Acceso permanente del topbar (toopbar.xhtml): ícono discreto a la izquierda del perfil,
      mismo alto y color que el resto de la barra. En móvil el perfil va con posición absoluta y
      ancho variable: tribunal-globals.js publica su ancho en --tec-ancho-perfil.
-   - Aviso tras el ingreso (avisoApp.xhtml): diálogo pequeño y centrado, sin encabezado.
    ------------------------------------------------------------------ */
 .layout-wrapper .layout-topbar #topbar-app-android {
     float: right;
@@ -977,85 +954,6 @@ html body .sun-editor .se-tooltip:hover .se-tooltip-inner, html body .sun-editor
         right: var(--tec-ancho-perfil, 4.5rem);
     }
 }
-
-.tec-aviso-app.ui-dialog { max-width: calc(100vw - 2rem); border-radius: var(--tec-radius); box-shadow: var(--tec-shadow-float); }
-
-.tec-aviso-app .ui-dialog-content { padding: 0 !important; border-radius: var(--tec-radius); }
-
-.tec-aviso-app__cuerpo {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: .5rem;
-    padding: 1.75rem 1.5rem 1.25rem;
-    text-align: center;
-}
-
-.tec-aviso-app__icono {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 3.5rem;
-    height: 3.5rem;
-    margin-bottom: .25rem;
-    border-radius: 50%;
-    background: var(--tec-primary-bg);
-    color: var(--primary-color);
-}
-
-.tec-aviso-app__icono i { font-size: 1.75rem; }
-
-.tec-aviso-app__titulo {
-    color: var(--primary-color);
-    font-size: var(--tec-fs-xl);
-    font-weight: var(--tec-fw-bold);
-    letter-spacing: var(--tec-ls-caps);
-}
-
-.tec-aviso-app__lema {
-    margin: 0;
-    color: var(--text-color);
-    font-size: var(--tec-fs-lg);
-    font-weight: var(--tec-fw-medium);
-    line-height: var(--tec-lh-title);
-}
-
-.tec-aviso-app__texto {
-    margin: 0 0 .5rem;
-    color: var(--text-color-secondary);
-    font-size: var(--tec-fs-md);
-    line-height: var(--tec-lh-base);
-}
-
-/* Aviso de acceso exclusivo (prueba cerrada): informativo, sin tono de error. */
-.tec-aviso-app__exclusivo {
-    display: flex;
-    gap: .5rem;
-    align-items: flex-start;
-    margin: 0 0 .75rem;
-    padding: .625rem .75rem;
-    border-left: 3px solid var(--tec-primary);
-    border-radius: 4px;
-    background: var(--tec-primary-bg);
-    color: var(--text-color);
-    font-size: var(--tec-fs-md);
-    line-height: var(--tec-lh-base);
-    text-align: left;
-}
-
-.tec-aviso-app__exclusivo .pi {
-    margin-top: .2rem;
-    color: var(--tec-primary);
-    font-size: var(--tec-fs-md);
-}
-
-.tec-aviso-app__exclusivo strong {
-    display: block;
-    font-weight: var(--tec-fw-bold);
-}
-
-.tec-aviso-app__descargar,
-.tec-aviso-app__despues { width: 100%; justify-content: center; }
 
 /* Historial de cambios (auditoría Envers) compartido por módulos: una columna por campo y resaltado de lo que cambió. */
 .tec-hist__col { font-size:var(--tec-fs-xs); font-weight:var(--tec-fw-regular); }
