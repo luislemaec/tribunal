@@ -188,56 +188,211 @@ public class ReporteMesaController implements Serializable {
 			JsfUtil.addErrorMessage(Constantes.getMensaje("reportesMesa.error.documento.no.generable"));
 		} catch (NegocioException e) {
 			JsfUtil.addErrorMessage(e.getMessage());
+		} catch (ec.com.antenasur.security.qr.AccesoQrException e) {
+			// Rechazo de la emisión del QR del acta parcial: se informa su causa, no un error de almacenamiento.
+			log.warn("ACTA PARCIAL SIN QR EMITIBLE (mesa {}): {}", mesa, e.getMessage());
+			JsfUtil.addErrorMessage(e.getMessage());
 		} catch (Exception e) {
 			log.error("ERROR GENERAR DOCUMENTO DE MESA", e);
 			JsfUtil.addErrorMessage(Constantes.getMensaje("reportesMesa.error.almacenar"));
 		}
 	}
 
+	// ---------------------------------------------------------------------------------------
+	// Generación de los documentos faltantes de una mesa, uno por uno y con progreso real.
+	// ---------------------------------------------------------------------------------------
+
+	/** Resultado de un documento dentro del lote: GENERADO, EXISTENTE, BLOQUEADO o ERROR. */
+	@lombok.Getter
+	@lombok.AllArgsConstructor
+	public static class ResultadoGeneracion implements java.io.Serializable {
+		private static final long serialVersionUID = 1L;
+		private final String documento;
+		private final String estado;
+		private final String detalle;
+	}
+
 	/**
-	 * Genera de una sola acción los documentos que faltan en la mesa.
-	 *
-	 * <p>No cambia ninguna regla: recorre solo los tipos generables y delega en el
-	 * mismo {@code generarDocumentoMesa} del servicio que usa la acción individual,
-	 * que revalida dependencias y permisos. Los documentos que ya existen no se
-	 * regeneran (no se crean versiones nuevas ni se altera el QR) y los bloqueados
-	 * se omiten conservando su motivo.
+	 * Lote de generación de una mesa. Solo se generan los tipos generables sin versión vigente que la
+	 * disponibilidad permite; los existentes no se regeneran y el acta física (se carga, no se genera)
+	 * queda fuera. Cada documento se genera en su propia petición y transacción.
 	 */
-	public void generarDocumentosMesa(Integer mesa, Integer recinto) {
-		List<String> generados = new ArrayList<>();
-		List<String> existentes = new ArrayList<>();
-		List<String> omitidos = new ArrayList<>();
+	@lombok.Getter
+	public static class LoteGeneracion implements java.io.Serializable {
+		private static final long serialVersionUID = 1L;
+		private final Integer mesaId;
+		private final Integer recintoId;
+		private final String mesa;
+		private final String recinto;
+		private final List<TipoDocumentoMesa> pendientes = new ArrayList<>();
+		private final List<String> nombresPendientes = new ArrayList<>();
+		private final List<ResultadoGeneracion> resultados = new ArrayList<>();
+		private int procesados;
+		private boolean terminado;
+
+		LoteGeneracion(Integer mesaId, Integer recintoId, String mesa, String recinto) {
+			this.mesaId = mesaId;
+			this.recintoId = recintoId;
+			this.mesa = mesa;
+			this.recinto = recinto;
+		}
+
+		public int getTotal() { return pendientes.size(); }
+
+		/** Porcentaje real: documentos procesados sobre los pendientes del lote. */
+		public int getPorcentaje() {
+			return pendientes.isEmpty() ? 100 : Math.round(procesados * 100f / pendientes.size());
+		}
+
+		/** Documento que se está generando, o null si el lote terminó. */
+		public String getEnProceso() {
+			return terminado || procesados >= pendientes.size() ? null : nombresPendientes.get(procesados);
+		}
+
+		public long contar(String estado) {
+			return resultados.stream().filter(r -> estado.equals(r.getEstado())).count();
+		}
+		public long getGenerados() { return contar("GENERADO"); }
+		public long getExistentes() { return contar("EXISTENTE"); }
+		public long getBloqueados() { return contar("BLOQUEADO"); }
+		public long getErrores() { return contar("ERROR"); }
+	}
+
+	@lombok.Getter
+	private LoteGeneracion loteGeneracion;
+
+	/**
+	 * Inicia el lote de la mesa: clasifica sus documentos generables en existentes (versión vigente),
+	 * bloqueados (con el motivo de la disponibilidad) y pendientes. No permite dos lotes a la vez.
+	 * Devuelve {@code iniciado=true} si hay documentos por generar; la vista pide luego cada uno.
+	 */
+	public void iniciarGeneracionMesa(Integer mesa, Integer recinto) {
+		var primefaces = org.primefaces.PrimeFaces.current().ajax();
+		if (loteGeneracion != null && !loteGeneracion.isTerminado()) {
+			JsfUtil.addWarningMessage(Constantes.getMensaje("reportesMesa.generacion.en.curso"));
+			primefaces.addCallbackParam("iniciado", false);
+			return;
+		}
+		MesaDocumentosDTO fila = filaDocumental(mesa);
+		if (fila == null) {
+			JsfUtil.addErrorMessage(Constantes.getMensaje("reportesMesa.error.seleccion"));
+			primefaces.addCallbackParam("iniciado", false);
+			return;
+		}
+		LoteGeneracion lote = new LoteGeneracion(mesa, recinto, fila.getMesa(), fila.getRecinto());
 		for (TipoDocumentoMesa tipo : TipoDocumentoMesa.values()) {
 			if (!tipo.isDocumentoGenerable()) {
 				continue;
 			}
-			EstadoDocumentoMesaDTO estado = estadoDocumental(mesa, tipo);
-			if (estado == null) {
-				continue;
-			}
 			String nombre = nombreCorto(tipo);
-			if (estado.isPuedeVisualizar() || estado.isPuedeRegenerar()) {
-				existentes.add(nombre);
-				continue;
-			}
-			if (!estado.isPuedeGenerar()) {
-				omitidos.add(motivoOmision(nombre, estado.getMotivoBloqueo()));
-				continue;
-			}
-			try {
-				DocumentoDTO documento = reporteMesaService.generarDocumentoMesa(tipo, false, procesoId, recinto, mesa,
-						personaId(), presidenteRestringido);
-				procesoBean.okActivityRegister("GENERA " + tipo.name(), datosBitacora(tipo, documento));
-				generados.add(nombre);
-			} catch (NegocioException e) {
-				omitidos.add(motivoOmision(nombre, e.getMessage()));
-			} catch (Exception e) {
-				log.error("ERROR GENERAR DOCUMENTOS DE MESA {}", mesa, e);
-				omitidos.add(motivoOmision(nombre, Constantes.getMensaje("reportesMesa.error.almacenar")));
+			EstadoDocumentoMesaDTO estado = fila.getEstados().get(tipo.name());
+			if (fila.documentoVigente(tipo) != null) {
+				lote.getResultados().add(new ResultadoGeneracion(nombre, "EXISTENTE",
+						Constantes.getMensaje("reportesMesa.generacion.existente")));
+			} else if (estado == null || !estado.isPuedeGenerar()) {
+				String motivo = estado != null && estado.getMotivoBloqueo() != null ? estado.getMotivoBloqueo()
+						: Constantes.getMensaje("reportesMesa.error.documento.no.disponible");
+				lote.getResultados().add(new ResultadoGeneracion(nombre, "BLOQUEADO", motivo));
+			} else {
+				lote.getPendientes().add(tipo);
+				lote.getNombresPendientes().add(nombre);
 			}
 		}
-		actualizarResumenDocumental(mesa);
+		loteGeneracion = lote;
+		if (lote.getPendientes().isEmpty()) {
+			lote.terminado = true;
+			informarLote(lote);
+			primefaces.addCallbackParam("iniciado", false);
+			return;
+		}
+		primefaces.addCallbackParam("iniciado", true);
+	}
+
+	/**
+	 * Genera el siguiente documento pendiente del lote con la misma operación del servicio que la
+	 * acción individual (revalida disponibilidad y permisos). Un error no detiene a los demás.
+	 */
+	public void generarSiguienteDocumento() {
+		var primefaces = org.primefaces.PrimeFaces.current().ajax();
+		LoteGeneracion lote = loteGeneracion;
+		if (lote == null || lote.isTerminado()) {
+			primefaces.addCallbackParam("terminado", true);
+			return;
+		}
+		TipoDocumentoMesa tipo = lote.getPendientes().get(lote.getProcesados());
+		String nombre = lote.getNombresPendientes().get(lote.getProcesados());
+		try {
+			DocumentoDTO documento = reporteMesaService.generarDocumentoMesa(tipo, false, procesoId, lote.getRecintoId(),
+					lote.getMesaId(), personaId(), presidenteRestringido);
+			procesoBean.okActivityRegister("GENERA " + tipo.name(), datosBitacora(tipo, documento));
+			lote.getResultados().add(new ResultadoGeneracion(nombre, "GENERADO",
+					Constantes.getMensaje("reportesMesa.generacion.generado")));
+		} catch (NegocioException | ec.com.antenasur.security.qr.AccesoQrException e) {
+			lote.getResultados().add(new ResultadoGeneracion(nombre, "ERROR", e.getMessage()));
+		} catch (Exception e) {
+			log.error("ERROR GENERAR {} DE LA MESA {}", tipo, lote.getMesaId(), e);
+			lote.getResultados().add(new ResultadoGeneracion(nombre, "ERROR",
+					Constantes.getMensaje("reportesMesa.error.almacenar")));
+		}
+		lote.procesados++;
+		if (lote.getProcesados() >= lote.getTotal()) {
+			lote.terminado = true;
+		}
+		primefaces.addCallbackParam("terminado", lote.isTerminado());
+	}
+
+	/** Al terminar: actualiza contador, estados y acciones de la mesa e informa el resumen. */
+	public void finalizarGeneracionMesa() {
+		LoteGeneracion lote = loteGeneracion;
+		if (lote == null || !lote.isTerminado()) {
+			return;
+		}
+		actualizarResumenDocumental(lote.getMesaId());
+		informarLote(lote);
+	}
+
+	public void cerrarGeneracionMesa() {
+		if (loteGeneracion != null && loteGeneracion.isTerminado()) {
+			loteGeneracion = null;
+		}
+	}
+
+	/**
+	 * La vista perdió la respuesta de un paso (red o sesión): se libera el lote, se conservan los
+	 * documentos ya generados (cada uno se guardó en su transacción) y se actualiza la fila.
+	 */
+	public void cancelarGeneracionMesa() {
+		LoteGeneracion lote = loteGeneracion;
+		loteGeneracion = null;
+		if (lote == null) {
+			return;
+		}
+		actualizarResumenDocumental(lote.getMesaId());
+		JsfUtil.addWarningMessage(Constantes.getMensaje("reportesMesa.generacion.interrumpida",
+				lote.getGenerados(), lote.getTotal()));
+	}
+
+	private void informarLote(LoteGeneracion lote) {
+		List<String> generados = new ArrayList<>();
+		List<String> existentes = new ArrayList<>();
+		List<String> omitidos = new ArrayList<>();
+		for (ResultadoGeneracion r : lote.getResultados()) {
+			switch (r.getEstado()) {
+			case "GENERADO" -> generados.add(r.getDocumento());
+			case "EXISTENTE" -> existentes.add(r.getDocumento());
+			default -> omitidos.add(motivoOmision(r.getDocumento(), r.getDetalle()));
+			}
+		}
 		informarGeneracionConjunta(generados, existentes, omitidos);
+	}
+
+	private MesaDocumentosDTO filaDocumental(Integer mesa) {
+		for (MesaDocumentosDTO fila : resumenesDocumentales) {
+			if (fila.getMesaId() != null && fila.getMesaId().equals(mesa)) {
+				return fila;
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -307,7 +462,8 @@ public class ReporteMesaController implements Serializable {
 	 * documento bloqueado o inexistente simplemente no se incluye: no se fuerza
 	 * ninguna regla ni se generan documentos.
 	 */
-	public StreamedContent descargarDocumentosMesa(Integer mesa, Integer recinto, String nombreMesa) {
+	public StreamedContent descargarDocumentosMesa(Integer mesa, Integer recinto, String nombreMesa,
+			String nombreRecinto) {
 		List<String> incluidos = new ArrayList<>();
 		ByteArrayOutputStream salida = new ByteArrayOutputStream();
 		try (ZipOutputStream zip = new ZipOutputStream(salida, StandardCharsets.UTF_8)) {
@@ -343,13 +499,12 @@ public class ReporteMesaController implements Serializable {
 				String.join(", ", incluidos));
 		byte[] paquete = salida.toByteArray();
 		return DefaultStreamedContent.builder().contentType("application/zip")
-				.name(nombrePaquete(nombreMesa)).contentLength((long) paquete.length)
+				.name(nombrePaquete(nombreRecinto, nombreMesa)).contentLength((long) paquete.length)
 				.stream(() -> new ByteArrayInputStream(paquete)).build();
 	}
 
 	/** Nombre legible dentro del ZIP, conservando la extensión real del archivo. */
-	private String nombreEnZip(TipoDocumentoMesa tipo, DocumentoDTO documento) {
-		String base = nombreCorto(tipo).replace(' ', '-');
+	static String nombreEnZip(TipoDocumentoMesa tipo, DocumentoDTO documento) {
 		String extension = documento.getExtension() == null ? "" : documento.getExtension().trim();
 		if (!extension.isEmpty() && !extension.startsWith(".")) {
 			extension = "." + extension;
@@ -357,14 +512,45 @@ public class ReporteMesaController implements Serializable {
 		if (extension.isEmpty() && documento.getNombre() != null && documento.getNombre().contains(".")) {
 			extension = documento.getNombre().substring(documento.getNombre().lastIndexOf('.'));
 		}
-		String codigo = documento.getCodigo() == null || documento.getCodigo().isBlank() ? ""
-				: "-" + documento.getCodigo();
-		return (base + codigo + extension).replaceAll("[\\\\/:*?\"<>|]", "_");
+		return nombreDescriptivo(tipo) + extension.toLowerCase(java.util.Locale.ROOT);
 	}
 
-	private String nombrePaquete(String nombreMesa) {
-		String mesa = nombreMesa == null || nombreMesa.isBlank() ? "mesa" : nombreMesa.trim().replace(' ', '-');
-		return ("documentos-" + mesa + ".zip").replaceAll("[\\\\/:*?\"<>|]", "_");
+	/** 01_Padron_electoral, 02_Acta_parcial_escrutinio, 03_Certificados_votacion, 04_Credenciales_JRV, 05_Acta_fisica_escrutinio. */
+	static String nombreDescriptivo(TipoDocumentoMesa tipo) {
+		return switch (tipo) {
+		case PADRON_MESA -> "01_Padron_electoral";
+		case ACTA_PARCIAL -> "02_Acta_parcial_escrutinio";
+		case CERTIFICADOS_VOTACION -> "03_Certificados_votacion";
+		case CREDENCIALES_JRV -> "04_Credenciales_JRV";
+		case ACTA_FISICA_ESCRUTINIO -> "05_Acta_fisica_escrutinio";
+		case DESIGNACION_MJRV -> "06_Designacion_JRV";
+		};
+	}
+
+	/**
+	 * Nombre del ZIP: recinto y mesa, sin tildes ni símbolos, p. ej. Unidad_Educativa_Central_Mesa_001.zip.
+	 * Un número de mesa (o «MESA 12») se completa a tres dígitos; otro nombre se usa tal cual.
+	 */
+	static String nombrePaquete(String recinto, String nombreMesa) {
+		String mesa = nombreMesa == null ? "" : nombreMesa.trim();
+		java.util.regex.Matcher numero = java.util.regex.Pattern.compile("(?i)^(?:mesa\\s*)?(\\d+)$").matcher(mesa);
+		if (numero.matches()) {
+			mesa = String.format(java.util.Locale.ROOT, "%03d", Long.parseLong(numero.group(1)));
+		}
+		String nombre = segmentoArchivo(recinto);
+		String segmentoMesa = segmentoArchivo(mesa);
+		return (nombre.isEmpty() ? "Recinto" : nombre) + "_Mesa_" + (segmentoMesa.isEmpty() ? "SN" : segmentoMesa)
+				+ ".zip";
+	}
+
+	/** Texto apto para nombre de archivo: sin tildes, solo letras, números y guiones bajos. */
+	private static String segmentoArchivo(String texto) {
+		if (texto == null) {
+			return "";
+		}
+		String limpio = java.text.Normalizer.normalize(texto.trim(), java.text.Normalizer.Form.NFD)
+				.replaceAll("\\p{M}", "").replaceAll("[^A-Za-z0-9]+", "_").replaceAll("^_+|_+$", "");
+		return limpio.length() > 80 ? limpio.substring(0, 80).replaceAll("_+$", "") : limpio;
 	}
 
 	public StreamedContent descargarDocumentoMesa(Integer mesa, Integer recinto, String tipo) {
@@ -617,6 +803,9 @@ public class ReporteMesaController implements Serializable {
 			procesoBean.okActivityRegister("GENERA ACTA PARCIAL DE ESCRUTINIO", documento.getCodigo());
 			JsfUtil.addSuccessMessage(Constantes.getMensaje("reportesMesa.exito.acta", documento.getNombre()));
 		} catch (NegocioException e) {
+			JsfUtil.addErrorMessage(e.getMessage());
+		} catch (ec.com.antenasur.security.qr.AccesoQrException e) {
+			log.warn("ACTA PARCIAL SIN QR EMITIBLE (mesa {}): {}", mesaId, e.getMessage());
 			JsfUtil.addErrorMessage(e.getMessage());
 		} catch (Exception e) {
 			log.error("ERROR GENERAR ACTA PARCIAL", e);

@@ -236,6 +236,7 @@ public class ReporteMesaService {
 		} catch (IllegalArgumentException e) {
 			throw new NegocioException(mensaje("actaQr.error.emision.origen"));
 		}
+		validarVentanaQrActaParcial(procesoId);
 		String contexto = hash(hashContextoActa(reporte) + "|QR2-OBLIGATORIO");
 		TipoDocumento tipo = obtenerTipo(Constantes.TIPO_ACTA_PARCIAL_ESCRUTINIO);
 		documentoFacade.bloquearMesaParaVersion(mesaId);
@@ -263,6 +264,25 @@ public class ReporteMesaService {
 				"actas-escrutinio/parciales", contexto, regenerar || documentoActivo != null, version, folio);
 		emisionQr.registrarParaDocumento(guardado.getId(), tokenQr);
 		return guardado;
+	}
+
+	/**
+	 * El acceso QR del acta parcial solo puede emitirse mientras su ventana de canje no haya
+	 * vencido (fin del SUFRAGIO + {@code VentanaAccesoQr.VIGENCIA_POSTERIOR}); la emisión lo exige
+	 * en {@code EmisionAccesoQrService}. Se comprueba antes de componer el PDF, con la misma regla
+	 * y zona horaria, para informar la causa y la fecha en lugar de un error genérico.
+	 */
+	private void validarVentanaQrActaParcial(Integer procesoId) {
+		var fase = cronogramaFacade.getFasePorTipo(procesoId, FaseElectoral.SUFRAGIO);
+		if (fase == null || fase.getFechaInicio() == null || fase.getFechaFin() == null) {
+			throw new NegocioException(mensaje("actaQr.error.emision.sin.sufragio"));
+		}
+		java.time.Instant hasta = ec.com.antenasur.security.qr.VentanaAccesoQr.hasta(fase.getFechaFin());
+		if (!java.time.Instant.now().isBefore(hasta)) {
+			throw new NegocioException(Constantes.getMensaje("actaQr.error.emision.vencida",
+					hasta.atZone(ec.com.antenasur.security.qr.VentanaAccesoQr.ZONA)
+							.format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"))));
+		}
 	}
 
 	public DocumentoDTO generarPadron(Integer procesoId, Integer recintoId, Integer mesaId, Integer personaId,

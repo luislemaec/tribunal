@@ -21,3 +21,34 @@
 
 /* Las acciones y el resumen no deben empujar la tabla fuera de la pantalla. */
 .mesas-table td.tec-col-actions { min-width:5.25rem; }
+
+/* Estado documental: contador de generables y, debajo, el estado propio del acta física. */
+.tec-docs-estado { display:flex; flex-direction:column; align-items:flex-start; gap:.25rem; }
+.tec-docs-estado__fisica { display:inline-flex; align-items:center; gap:.3rem; color:var(--text-color-secondary); font-size:var(--tec-fs-meta); line-height:var(--tec-lh-tight); white-space:nowrap; }
+.tec-docs-estado__icono { font-size:.8rem; }
+.tec-docs-estado__icono--success { color:var(--green-600, #16a34a); }
+.tec-docs-estado__icono--info { color:var(--primary-color); }
+.tec-docs-estado__icono--warning { color:var(--orange-600, #d97706); }
+.tec-docs-estado__icono--secondary { color:var(--text-color-secondary); }
+
+/* Diálogo de generación con progreso real. */
+.tec-generacion .ui-dialog-content { padding-top:.75rem; }
+.tec-generacion__mesa { display:flex; align-items:center; gap:.5rem; color:var(--text-color-secondary); font-size:var(--tec-fs-meta); margin-bottom:.75rem; overflow-wrap:anywhere; }
+.tec-generacion__estado { display:flex; align-items:center; gap:.5rem; color:var(--text-color); font-size:var(--tec-fs-md); margin-bottom:.6rem; min-height:1.5rem; }
+.tec-generacion__barra { margin-bottom:.35rem; }
+.tec-generacion__conteo { color:var(--text-color-secondary); font-size:var(--tec-fs-meta); text-align:right; margin-bottom:.75rem; font-variant-numeric:tabular-nums; }
+.tec-generacion__lista { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:.35rem; }
+.tec-generacion__item { display:grid; grid-template-columns:1.1rem minmax(6.5rem, auto) 1fr; align-items:start; gap:.5rem; padding:.45rem .6rem; border-radius:6px; background:var(--surface-50, #f8fafc); border:1px solid var(--surface-border); font-size:var(--tec-fs-md); line-height:var(--tec-lh-tight); }
+.tec-generacion__item .pi { margin-top:.1rem; }
+.tec-generacion__doc { font-weight:var(--tec-fw-medium, 500); color:var(--text-color); }
+.tec-generacion__detalle { color:var(--text-color-secondary); font-size:var(--tec-fs-meta); overflow-wrap:anywhere; }
+.tec-generacion__item--GENERADO .pi { color:var(--green-600, #16a34a); }
+.tec-generacion__item--EXISTENTE .pi { color:var(--primary-color); }
+.tec-generacion__item--BLOQUEADO .pi { color:var(--orange-600, #d97706); }
+.tec-generacion__item--ERROR { border-color:var(--red-200, #fecaca); }
+.tec-generacion__item--ERROR .pi { color:var(--red-600, #dc2626); }
+.tec-generacion__pie { display:flex; justify-content:flex-end; margin-top:1rem; }
+@media (max-width:640px) {
+    .tec-generacion__item { grid-template-columns:1.1rem 1fr; }
+    .tec-generacion__detalle { grid-column:2; }
+}

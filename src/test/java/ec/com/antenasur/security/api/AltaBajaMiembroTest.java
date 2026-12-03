@@ -126,6 +126,11 @@ class AltaBajaMiembroTest {
             }
         });
         inyectar(servicio, "iglesiaPersonaFacade", new IglesiaPersonaFacade() {
+            // Las iglesias de estas pruebas no están en el padrón del proceso activo (regla de bloqueo de miembros).
+            @Override
+            public java.util.Set<Integer> iglesiasEnPadronActivo(java.util.Collection<Integer> ids) {
+                return java.util.Set.of();
+            }
             @Override
             public IglesiaPersona find(Integer id) {
                 return vinculos.stream().filter(v -> v.getId().equals(id)).findFirst().orElse(null);

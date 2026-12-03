@@ -30,7 +30,7 @@ public class DependenciasDocumentoMesaFacade extends AbstractFacade<Mesa, Intege
     }
 
     public List<Object[]> documentos(Integer proceso, List<Integer> mesas) {
-        return getEntityManager().createQuery("SELECT d.mesa.id, t.nombre, d.id, d.path, d.mime FROM Documentos d JOIN d.tipoDocumento t"
+        return getEntityManager().createQuery("SELECT d.mesa.id, t.nombre, d.id, d.path, d.mime, d.estadoRevision FROM Documentos d JOIN d.tipoDocumento t"
                 + " WHERE d.estado = TRUE AND t.estado = TRUE AND d.proceso.id = :proceso AND d.mesa.id IN :mesas"
                 + " AND d.recinto.id = d.mesa.recinto.id"
                 + " AND d.id = (SELECT MAX(v.id) FROM Documentos v WHERE v.estado = TRUE AND v.mesa.id = d.mesa.id"

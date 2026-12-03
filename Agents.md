@@ -250,6 +250,7 @@ Notas:
 - Para PDF/XLSX revisar `itext/`, controladores involucrados y `DocumentoBean`/`DocumentoService`.
 - Tipografia y colores PDF: solo via `itext/TipografiaPdf` (estilos por funcion: titulo 700, seccion/etiqueta/destacado 500, texto/valor/metadato 400; azul `#004385`). No crear `Font`/`BaseColor` sueltos ni registrar fuentes con `FontFactory`; las TTF viven en `src/main/resources/fonts`. Light 300 solo en la replica grafica de `PlantillaA4`.
 - Plantilla A4: `PlantillaA4` la dibuja vectorial (fuente de diseno `docs/diseno/A4TEC.png`); los recursos graficos se crean una vez por documento, nunca por pagina ni por certificado.
+- Certificados de votacion (`CertificadosVotacionPDF`): hoja de imprenta A3 horizontal exacta (420 x 297 mm, sin /Rotate), 5 x 5 = 25 certificados de 75 x 50 mm a tamano real, calles de 4 mm, margen minimo 10 mm, marcas de corte de 0,25 pt en el margen (sin linea punteada sobre el certificado) y doble cara volteando por el borde corto (reverso con columnas espejadas). Verificacion: `CertificadosVotacionPdfCheck`.
 - El certificado de votacion no lleva QR; su codigo se imprime solo como Code 128 en el reverso.
 - Los logos en reportes deben conservar proporcion y no distorsionarse.
 - `ReportePFD.guardarDocumentosActasEObligatorio(...)` debe fallar si no existe contenido PDF o no se puede escribir el archivo.

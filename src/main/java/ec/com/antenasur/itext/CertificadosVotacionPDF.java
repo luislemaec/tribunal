@@ -100,21 +100,24 @@ final class CertificadosVotacionPDF {
     private byte[] componer(ReporteMesaDTO reporte, List<CertificadoVotacionDTO> personas,
             Date fecha) throws DocumentException {
         ByteArrayOutputStream salida = new ByteArrayOutputStream();
-        Document pdf = new Document(PageSize.A4);
+        Document pdf = new Document(HOJA);
         PdfWriter escritor = PdfWriter.getInstance(pdf, salida);
         escritor.addViewerPreference(com.itextpdf.text.pdf.PdfName.PRINTSCALING,
                 com.itextpdf.text.pdf.PdfName.NONE);
+        // La hoja se gira de izquierda a derecha (como en A4 vertical): en A3 horizontal es el
+        // borde corto, y el reverso espeja las columnas (ver x()).
         escritor.addViewerPreference(com.itextpdf.text.pdf.PdfName.DUPLEX,
-                com.itextpdf.text.pdf.PdfName.DUPLEXFLIPLONGEDGE);
+                com.itextpdf.text.pdf.PdfName.DUPLEXFLIPSHORTEDGE);
         PdfInstitucional.aplicarMetadata(pdf, mensaje("titulo"));
         pdf.open();
         Set<String> codigos = new HashSet<>();
         try {
             logoTec = LogoTecVectorial.crearCompleto(escritor, logoSvg);
             patronBandas = crearBandasSeguridad(escritor);
-            for (int inicio = 0; inicio < personas.size(); inicio += 10) {
-                int cantidad = Math.min(10, personas.size() - inicio);
+            for (int inicio = 0; inicio < personas.size(); inicio += POR_HOJA) {
+                int cantidad = Math.min(POR_HOJA, personas.size() - inicio);
                 if (inicio > 0) pdf.newPage();
+                marcasCorte(escritor.getDirectContent());
                 for (int posicion = 0; posicion < cantidad; posicion++) {
                     CertificadoVotacionDTO persona = personas.get(inicio + posicion);
                     String codigo = codigo(reporte.getProceso().getId(), reporte.getMesa().getId(), persona.personaId());
@@ -123,6 +126,7 @@ final class CertificadosVotacionPDF {
                             x(posicion, false), y(posicion));
                 }
                 pdf.newPage();
+                marcasCorte(escritor.getDirectContent());
                 for (int posicion = 0; posicion < cantidad; posicion++) {
                     // El reverso lleva el código de barras de su titular, por lo
                     // que se recalcula el mismo identificador del frente.
@@ -138,13 +142,74 @@ final class CertificadosVotacionPDF {
         return salida.toByteArray();
     }
 
+    /*
+     * Hoja de imprenta: A3 horizontal (420 × 297 mm), 5 × 5 = 25 certificados de 75 × 50 mm a
+     * tamaño real, con calles de 4 mm entre ellos y la retícula centrada (márgenes de 14,5 mm a los
+     * lados y 15,5 mm arriba y abajo, mayores que el mínimo de 10 mm). Las marcas de corte van en
+     * el margen, fuera de la retícula.
+     */
+    static final float MM = 72f / 25.4f;
+    /**
+     * A3 horizontal con medidas exactas (420 × 297 mm) y sin /Rotate: la página ya es horizontal,
+     * así el equipo de la imprenta no reinterpreta la orientación ni el borde de volteo.
+     */
+    static final com.itextpdf.text.Rectangle HOJA = new com.itextpdf.text.Rectangle(420 * MM, 297 * MM);
+    static final int COLUMNAS = 5;
+    static final int FILAS = 5;
+    static final int POR_HOJA = COLUMNAS * FILAS;
+    static final float SEPARACION = 4 * MM;
+    static final float MARGEN_MINIMO = 10 * MM;
+    static final float ANCHO_RETICULA = COLUMNAS * ANCHO + (COLUMNAS - 1) * SEPARACION;
+    static final float ALTO_RETICULA = FILAS * ALTO + (FILAS - 1) * SEPARACION;
+    /** Marcas de corte: separadas 2 mm de la retícula y de 5 mm de largo, trazo de 0,25 pt. */
+    private static final float SEPARACION_MARCA = 2 * MM;
+    private static final float LARGO_MARCA = 5 * MM;
+
+    /** Columna espejada en el reverso: la hoja se voltea por el borde corto (de izquierda a derecha). */
     static float x(int posicion, boolean reverso) {
-        int columna = reverso ? 1 - posicion % 2 : posicion % 2;
-        return (PageSize.A4.getWidth() - 2 * ANCHO) / 2 + columna * ANCHO;
+        int columna = posicion % COLUMNAS;
+        if (reverso) columna = COLUMNAS - 1 - columna;
+        return (HOJA.getWidth() - ANCHO_RETICULA) / 2 + columna * (ANCHO + SEPARACION);
     }
 
     static float y(int posicion) {
-        return (PageSize.A4.getHeight() + 5 * ALTO) / 2 - (posicion / 2 + 1) * ALTO;
+        int fila = posicion / COLUMNAS;
+        return (HOJA.getHeight() + ALTO_RETICULA) / 2 - (fila + 1) * ALTO - fila * SEPARACION;
+    }
+
+    /**
+     * Marcas de corte finas en el margen de la hoja, alineadas con los dos bordes de cada columna y
+     * de cada fila de la retícula completa: iguales en anverso y reverso (la retícula es simétrica)
+     * y también en hojas incompletas, para que la imprenta corte todas las hojas igual.
+     */
+    private static void marcasCorte(PdfContentByte cb) {
+        float izquierda = (HOJA.getWidth() - ANCHO_RETICULA) / 2;
+        float derecha = izquierda + ANCHO_RETICULA;
+        float abajo = (HOJA.getHeight() - ALTO_RETICULA) / 2;
+        float arriba = abajo + ALTO_RETICULA;
+        cb.saveState();
+        cb.setColorStroke(BaseColor.BLACK);
+        cb.setLineWidth(0.25f);
+        for (int c = 0; c < COLUMNAS; c++) {
+            float x0 = izquierda + c * (ANCHO + SEPARACION);
+            for (float corte : new float[] { x0, x0 + ANCHO }) {
+                cb.moveTo(corte, arriba + SEPARACION_MARCA);
+                cb.lineTo(corte, arriba + SEPARACION_MARCA + LARGO_MARCA);
+                cb.moveTo(corte, abajo - SEPARACION_MARCA);
+                cb.lineTo(corte, abajo - SEPARACION_MARCA - LARGO_MARCA);
+            }
+        }
+        for (int f = 0; f < FILAS; f++) {
+            float y0 = arriba - (f + 1) * ALTO - f * SEPARACION;
+            for (float corte : new float[] { y0, y0 + ALTO }) {
+                cb.moveTo(izquierda - SEPARACION_MARCA, corte);
+                cb.lineTo(izquierda - SEPARACION_MARCA - LARGO_MARCA, corte);
+                cb.moveTo(derecha + SEPARACION_MARCA, corte);
+                cb.lineTo(derecha + SEPARACION_MARCA + LARGO_MARCA, corte);
+            }
+        }
+        cb.stroke();
+        cb.restoreState();
     }
 
     /** Token opaco estable de 128 bits; no es una firma digital ni prueba de sufragio. */
@@ -164,12 +229,7 @@ final class CertificadosVotacionPDF {
 
     private void marco(PdfContentByte cb, float x, float y) {
         cb.saveState();
-        cb.setColorStroke(new BaseColor(155, 155, 155));
-        cb.setLineWidth(0.3f);
-        cb.setLineDash(2f, 2f);
-        cb.rectangle(x, y, ANCHO, ALTO);
-        cb.stroke();
-        cb.setLineDash(0);
+        // Sin línea punteada en el borde: el corte se guía por las marcas del margen (marcasCorte).
         cb.setColorStroke(BORDE);
         cb.rectangle(x + 3, y + 3, ANCHO - 6, ALTO - 6);
         cb.stroke();

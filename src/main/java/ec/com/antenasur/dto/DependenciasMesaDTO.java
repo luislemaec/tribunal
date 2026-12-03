@@ -16,4 +16,6 @@ public class DependenciasMesaDTO {
     private boolean juntaCompleta;
     private List<String> cargosFaltantes = new ArrayList<>();
     private Map<String, Integer> documentos = new HashMap<>();
+    /** Estado de revision del acta fisica vigente (columna 6 de DependenciasDocumentoMesaFacade.documentos). */
+    private String revisionActaFisica;
 }

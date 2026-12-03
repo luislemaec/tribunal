@@ -320,13 +320,29 @@ public class ReportePFD {
         introduccion.setSpacingAfter(10f);
         agregarTextoConValores(introduccion,
                 Constantes.getMensaje("reportesMesa.acta.intro.inicio"), valores, normal, destacado);
-        // Espacio para anotar a mano la hora de inicio.
-        Chunk espacioHora = new Chunk("                ", normal);
-        espacioHora.setUnderline(0.6f, -2f);
-        introduccion.add(new Chunk(" ", normal));
-        introduccion.add(espacioHora);
+        // Espacio para anotar a mano la hora de inicio: unido a «las» con un espacio de no
+        // separación, para que la línea nunca quede sola (y recortada) al inicio de un renglón.
+        introduccion.add(new Chunk("\u00A0", normal));
+        introduccion.add(lineaManual(normal, ANCHO_HORA_MM));
         introduccion.add(new Chunk(" " + Constantes.getMensaje("reportesMesa.acta.intro.fin"), normal));
         return introduccion;
+    }
+
+    /** Ancho de la línea para escribir a mano la hora («siendo las ___ horas»). */
+    static final float ANCHO_HORA_MM = 20f;
+    /** Ancho de la línea para escribir a mano el total de sufragantes. */
+    static final float ANCHO_SUFRAGANTES_MM = 30f;
+
+    /**
+     * Línea subrayada de ancho fijo para llenado manual. Usa espacios de no separación: el PDF no
+     * los recorta al inicio de un renglón ni los estira al justificar, así el ancho es el indicado.
+     */
+    static Chunk lineaManual(Font fuente, float anchoMm) {
+        float espacio = fuente.getBaseFont().getWidthPoint('\u00A0', fuente.getSize());
+        int cantidad = Math.max(1, Math.round(anchoMm * 72f / 25.4f / espacio));
+        Chunk linea = new Chunk("\u00A0".repeat(cantidad), fuente);
+        linea.setUnderline(0.6f, -2f);
+        return linea;
     }
 
     /**
@@ -360,10 +376,27 @@ public class ReportePFD {
 
     private static void agregarResultadosActaParcial(Document pdf, ReporteMesaDTO reporte, boolean conQr,
             int compactacion) throws DocumentException {
-        Paragraph titulo = new Paragraph(Constantes.getMensaje("reportesMesa.acta.resultados.titulo"),
-                TipografiaPdf.Estilo.SECCION.fuente(10));
-        titulo.setSpacingAfter(8f);
-        pdf.add(titulo);
+        // Título a la izquierda y «TOTAL DE SUFRAGANTES: ____» a la derecha, en la misma línea y con
+        // la misma fuente: una tabla sin bordes alinea ambos a la misma línea base.
+        Font fuenteSeccion = TipografiaPdf.Estilo.SECCION.fuente(10);
+        PdfPTable encabezado = new PdfPTable(2);
+        encabezado.setWidthPercentage(100);
+        encabezado.setWidths(new float[] { 1f, 1f });
+        encabezado.setSpacingAfter(8f);
+        PdfPCell titulo = new PdfPCell(new Phrase(Constantes.getMensaje("reportesMesa.acta.resultados.titulo"),
+                fuenteSeccion));
+        Phrase sufragantes = new Phrase(Constantes.getMensaje("reportesMesa.acta.total.sufragantes") + "\u00A0",
+                fuenteSeccion);
+        sufragantes.add(lineaManual(fuenteSeccion, ANCHO_SUFRAGANTES_MM));
+        PdfPCell total = new PdfPCell(sufragantes);
+        total.setHorizontalAlignment(Element.ALIGN_RIGHT);
+        for (PdfPCell celda : new PdfPCell[] { titulo, total }) {
+            celda.setBorder(PdfPCell.NO_BORDER);
+            celda.setPadding(0f);
+            celda.setVerticalAlignment(Element.ALIGN_BOTTOM);
+            encabezado.addCell(celda);
+        }
+        pdf.add(encabezado);
         int cantidadListas = (int) reporte.getEscrutinios().stream()
                 .filter(ReportePFD::esListaOCandidato).count();
         if (cantidadListas > MAX_LISTAS_ACTA_PARCIAL) {
@@ -537,10 +570,9 @@ public class ReportePFD {
         cierre.setAlignment(Element.ALIGN_JUSTIFIED);
         cierre.setLeading(13f);
         cierre.setSpacingAfter(4f);
-        cierre.add(new Chunk(Constantes.getMensaje("reportesMesa.acta.firmas.cierre.inicio") + " ", normal));
-        Chunk espacioHora = new Chunk("                ", normal);
-        espacioHora.setUnderline(0.6f, -2f);
-        cierre.add(espacioHora);
+        // Misma línea para la hora que en la introducción, unida a «las».
+        cierre.add(new Chunk(Constantes.getMensaje("reportesMesa.acta.firmas.cierre.inicio") + "\u00A0", normal));
+        cierre.add(lineaManual(normal, ANCHO_HORA_MM));
         cierre.add(new Chunk(" " + Constantes.getMensaje("reportesMesa.acta.firmas.cierre.fin"), normal));
         pdf.add(cierre);
 

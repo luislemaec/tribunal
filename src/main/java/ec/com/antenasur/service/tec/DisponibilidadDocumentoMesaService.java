@@ -47,6 +47,9 @@ public class DisponibilidadDocumentoMesaService {
             fila.setActaDocumentoId(d.getDocumentos().get(TipoDocumentoMesa.ACTA_PARCIAL.getNombreTipo()));
             fila.setCertificadosDocumentoId(d.getDocumentos().get(TipoDocumentoMesa.CERTIFICADOS_VOTACION.getNombreTipo()));
             fila.setActaFisicaDocumentoId(d.getDocumentos().get(TipoDocumentoMesa.ACTA_FISICA_ESCRUTINIO.getNombreTipo()));
+            fila.setCredencialesDocumentoId(d.getDocumentos().get(TipoDocumentoMesa.CREDENCIALES_JRV.getNombreTipo()));
+            fila.setRevisionActaFisica(d.getRevisionActaFisica());
+            fila.setMesaCerrada(d.isCerrada());
             for (TipoDocumentoMesa tipo : TipoDocumentoMesa.values()) {
                 String motivo = motivo(tipo, d, revisor, fecha, listas);
                 if (motivo == null && tipo.getNombreTipo() != null && !tiposActivos.contains(tipo.getNombreTipo()))
@@ -190,9 +193,12 @@ public class DisponibilidadDocumentoMesaService {
         }
         for (Object[] r : facade.cabeceras(proceso, mesas)) datos.get((Integer) r[0]).setCerrada(EstadoEscrutinio.CERRADO.equals(r[1]));
         for (Object[] r : facade.documentos(proceso, mesas)) {
+            boolean actaFisica = TipoDocumentoMesa.ACTA_FISICA_ESCRUTINIO.getNombreTipo().equals(r[1]);
             if (RepositorioDocumentos.estaDisponible((String) r[3])
-                    && (!TipoDocumentoMesa.ACTA_FISICA_ESCRUTINIO.getNombreTipo().equals(r[1]) || "image/jpeg".equalsIgnoreCase((String) r[4])))
+                    && (!actaFisica || "image/jpeg".equalsIgnoreCase((String) r[4]))) {
                 datos.get((Integer) r[0]).getDocumentos().put((String) r[1], (Integer) r[2]);
+                if (actaFisica) datos.get((Integer) r[0]).setRevisionActaFisica((String) r[5]);
+            }
         }
         return datos;
     }

@@ -39,13 +39,13 @@ public class CertificadosVotacionPdfCheck {
                 Files.readAllBytes(Path.of("src/main/resources/img/logo-tec-azul.svg")));
         var fecha = new SimpleDateFormat("yyyy-MM-dd").parse("2027-02-21");
         List<CertificadoVotacionDTO> personas = new ArrayList<>();
-        for (int i = 1; i <= 21; i++) {
+        for (int i = 1; i <= 51; i++) {
             personas.add(new CertificadoVotacionDTO(i,
                     "MARIA JOSE ALEJANDRA", "APELLIDO PRIMERO APELLIDO SEGUNDO " + i,
                     "SN-" + i, "Iglesia Evangelica de la Comunidad de Prueba",
                     "Comunidad de Prueba", "Parroquia de Prueba", "Canton de Prueba", "Chimborazo"));
         }
-        for (int cantidad : new int[]{1, 10, 11, 21}) {
+        for (int cantidad : new int[]{1, 25, 26, 51}) {
             byte[] pdf = CertificadosVotacionPDF.generar(reporte, personas.subList(0, cantidad), fecha, recursos);
             if (args.length > 0) Files.write(Path.of(args[0]), pdf);
             PdfReader lector = new PdfReader(pdf);
@@ -68,19 +68,19 @@ public class CertificadosVotacionPdfCheck {
                 if (recursosObjeto != null && recursosObjeto.getAsDict(PdfName.SHADING) != null) logoVectorial = true;
             }
             comprobar(logoVectorial, "Logo vectorial con degradado PDF");
-            // Una sola imagen del emblema por página, reutilizada en las 10 tarjetas.
+            // Una sola imagen del emblema por página, reutilizada en los 25 certificados.
             comprobar(emblemas == 1, "Emblema de CONPOCIIECH incluido una sola vez");
-            comprobar(lector.getNumberOfPages() == 2 * ((cantidad + 9) / 10), "Pares frente/reverso");
+            comprobar(lector.getNumberOfPages() == 2 * ((cantidad + CertificadosVotacionPDF.POR_HOJA - 1) / CertificadosVotacionPDF.POR_HOJA), "Pares frente/reverso");
             var preferencias = lector.getCatalog().getAsDict(PdfName.VIEWERPREFERENCES);
-            comprobar(PdfName.DUPLEXFLIPLONGEDGE.equals(preferencias.getAsName(PdfName.DUPLEX)), "Duplex borde largo");
+            comprobar(PdfName.DUPLEXFLIPSHORTEDGE.equals(preferencias.getAsName(PdfName.DUPLEX)), "Duplex borde corto (A3 horizontal)");
             comprobar(PdfName.NONE.equals(preferencias.getAsName(PdfName.PRINTSCALING)), "Sin escalado");
             var codigos = new HashSet<String>();
             for (int pagina = 1; pagina <= lector.getNumberOfPages(); pagina++) {
                 boolean frente = pagina % 2 == 1;
-                int inicio = (pagina - 1) / 2 * 10;
-                int esperados = Math.min(10, cantidad - inicio);
-                comprobar(Math.abs(lector.getPageSize(pagina).getWidth() - 595) < 1, "Ancho A4");
-                comprobar(Math.abs(lector.getPageSize(pagina).getHeight() - 842) < 1, "Alto A4");
+                int inicio = (pagina - 1) / 2 * CertificadosVotacionPDF.POR_HOJA;
+                int esperados = Math.min(CertificadosVotacionPDF.POR_HOJA, cantidad - inicio);
+                comprobar(Math.abs(lector.getPageSize(pagina).getWidth() - 420 * CertificadosVotacionPDF.MM) < 0.5, "Ancho A3 horizontal (420 mm)");
+                comprobar(Math.abs(lector.getPageSize(pagina).getHeight() - 297 * CertificadosVotacionPDF.MM) < 0.5, "Alto A3 horizontal (297 mm)");
                 String texto = PdfTextExtractor.getTextFromPage(lector, pagina);
                 if (frente) {
                     comprobar(texto.split("CERTIFICADO DE VOTACI", -1).length - 1 == esperados, "Titulos");
@@ -113,23 +113,53 @@ public class CertificadosVotacionPdfCheck {
                     // El código se imprime solo como Code 128 (sin texto legible); se valida a 300 ppp
                     // con verificarBarrasRasterizadas cuando se indica la imagen.
                 }
+                // Cada certificado se ubica por su marco interior (3 pt dentro del borde de corte):
+                // tamaño real sin escalar y posición exacta en anverso y reverso (columnas espejadas).
                 String contenido = new String(lector.getPageContent(pagina), StandardCharsets.ISO_8859_1);
                 var rectangulos = Pattern.compile("([\\d.]+) ([\\d.]+) ([\\d.]+) ([\\d.]+) re").matcher(contenido);
-                int recortes = 0;
+                int marcos = 0;
                 while (rectangulos.find()) {
                     float ancho = Float.parseFloat(rectangulos.group(3));
-                    if (Math.abs(ancho - CertificadosVotacionPDF.ANCHO) > 0.02) continue;
-                    comprobar(Math.abs(Float.parseFloat(rectangulos.group(4)) - CertificadosVotacionPDF.ALTO) < 0.02, "Alto certificado");
-                    comprobar(Math.abs(Float.parseFloat(rectangulos.group(1))
-                            - CertificadosVotacionPDF.x(recortes, !frente)) < 0.02, "Posicion horizontal duplex");
-                    comprobar(Math.abs(Float.parseFloat(rectangulos.group(2))
-                            - CertificadosVotacionPDF.y(recortes)) < 0.02, "Posicion vertical duplex");
-                    recortes++;
+                    float alto = Float.parseFloat(rectangulos.group(4));
+                    if (Math.abs(ancho - (CertificadosVotacionPDF.ANCHO - 6)) > 0.02
+                            || Math.abs(alto - (CertificadosVotacionPDF.ALTO - 6)) > 0.02) continue;
+                    comprobar(Math.abs(Float.parseFloat(rectangulos.group(1)) - 3
+                            - CertificadosVotacionPDF.x(marcos, !frente)) < 0.02, "Posicion horizontal duplex");
+                    comprobar(Math.abs(Float.parseFloat(rectangulos.group(2)) - 3
+                            - CertificadosVotacionPDF.y(marcos)) < 0.02, "Posicion vertical duplex");
+                    marcos++;
                 }
-                comprobar(recortes == esperados, "Guia de corte por certificado");
+                comprobar(marcos == esperados, "Un marco por certificado, en su posicion");
+                // Sin la antigua línea punteada sobre el borde: el corte se guía por las marcas del margen.
+                comprobar(!contenido.contains("[2 2] 0 d"), "Sin linea punteada sobre los certificados");
             }
             lector.close();
             if (cantidad == 21 && args.length > 0) Files.write(Path.of(args[0]), pdf);
+        }
+        // Retícula A3: 5 x 5 a tamaño real con calles de 4 mm, márgenes de al menos 10 mm y las
+        // marcas de corte (2 mm + 5 mm fuera de la retícula) dentro de la hoja.
+        var hoja = CertificadosVotacionPDF.HOJA;
+        float mm = CertificadosVotacionPDF.MM;
+        comprobar(CertificadosVotacionPDF.POR_HOJA == 25, "25 certificados por hoja A3");
+        comprobar(Math.abs(CertificadosVotacionPDF.ANCHO - 75 * mm) < 0.01
+                && Math.abs(CertificadosVotacionPDF.ALTO - 50 * mm) < 0.01, "Certificado 75 x 50 mm sin escalar");
+        float margenLateral = (hoja.getWidth() - CertificadosVotacionPDF.ANCHO_RETICULA) / 2;
+        float margenVertical = (hoja.getHeight() - CertificadosVotacionPDF.ALTO_RETICULA) / 2;
+        comprobar(margenLateral >= CertificadosVotacionPDF.MARGEN_MINIMO
+                && margenVertical >= CertificadosVotacionPDF.MARGEN_MINIMO, "Margen minimo de 10 mm");
+        comprobar(margenLateral > 7 * mm && margenVertical > 7 * mm, "Marcas de corte dentro de la hoja");
+        for (int i = 0; i < CertificadosVotacionPDF.POR_HOJA; i++) {
+            if (i % CertificadosVotacionPDF.COLUMNAS > 0) {
+                comprobar(Math.abs(CertificadosVotacionPDF.x(i, false) - CertificadosVotacionPDF.x(i - 1, false)
+                        - CertificadosVotacionPDF.ANCHO - 4 * mm) < 0.01, "Calle horizontal de 4 mm");
+            }
+            if (i >= CertificadosVotacionPDF.COLUMNAS) {
+                comprobar(Math.abs(CertificadosVotacionPDF.y(i - CertificadosVotacionPDF.COLUMNAS)
+                        - CertificadosVotacionPDF.y(i) - CertificadosVotacionPDF.ALTO - 4 * mm) < 0.01, "Calle vertical de 4 mm");
+            }
+            // Volteo por el borde corto: el reverso cae exactamente detrás de su anverso.
+            comprobar(Math.abs(CertificadosVotacionPDF.x(i, true) + CertificadosVotacionPDF.x(i, false)
+                    + CertificadosVotacionPDF.ANCHO - hoja.getWidth()) < 0.01, "Reverso espejado por el borde corto");
         }
         String codigo = CertificadosVotacionPDF.codigo(7, 12, 1);
         comprobar(codigo.equals(CertificadosVotacionPDF.codigo(7, 12, 1)), "Codigo estable");
@@ -140,15 +170,15 @@ public class CertificadosVotacionPdfCheck {
             throw new AssertionError("No debe generar padron vacio");
         } catch (IllegalArgumentException esperado) { }
         if (args.length > 1) verificarBarrasRasterizadas(Path.of(args[1]));
-        System.out.println("OK: 1, 10, 11 y 21 personas; A4; medidas; duplex; fuentes; codigos; caras separadas.");
+        System.out.println("OK: 1, 25, 26 y 51 personas; A3 horizontal 5 x 5; medidas reales; calles de 4 mm; duplex borde corto; fuentes; codigos; caras separadas.");
     }
 
     /** Compara cada barra y espacio del PNG a 300 dpi, incluido checksum y stop. */
     private static void verificarBarrasRasterizadas(Path imagen) throws Exception {
         var png = javax.imageio.ImageIO.read(imagen.toFile());
         float escala = 300f / 72;
-        for (int i = 0; i < 10; i++) {
-            int y = Math.round((842 - CertificadosVotacionPDF.y(i) - 18) * escala);
+        for (int i = 0; i < CertificadosVotacionPDF.POR_HOJA; i++) {
+            int y = Math.round((CertificadosVotacionPDF.HOJA.getHeight() - CertificadosVotacionPDF.y(i) - 18) * escala);
             int izquierda = Math.round((CertificadosVotacionPDF.x(i, true) + 8) * escala);
             int derecha = Math.round((CertificadosVotacionPDF.x(i, true)
                     + CertificadosVotacionPDF.ANCHO - 8) * escala);
@@ -177,7 +207,7 @@ public class CertificadosVotacionPdfCheck {
                         "Ancho de modulo legible a 300 dpi");
             }
         }
-        System.out.println("OK: 10 codigos de barras rasterizados a 300 dpi, sin perdida de modulos.");
+        System.out.println("OK: 25 codigos de barras rasterizados a 300 dpi, sin perdida de modulos.");
     }
 
     private static void comprobar(boolean condicion, String mensaje) {
