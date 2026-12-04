@@ -353,6 +353,7 @@ public class ReporteMesaService {
 		contexto.setProceso(ProcesoElectoralDTO.fromEntity(proceso));
 		contexto.setMesa(MesaDTO.fromEntity(mesa));
 		contexto.setRecinto(RecintoDTO.fromEntity(mesa.getRecinto()));
+		personas = numerarSegunPadron(contexto, personas);
 		TipoDocumento tipo = obtenerTipo(TIPO_CERTIFICADOS);
 		documentoFacade.bloquearMesaParaVersion(mesaId);
 		String huella = hash(contextoBase(contexto).append('|').append(fase.getFechaInicio().getTime()).append('|')
@@ -370,6 +371,41 @@ public class ReporteMesaService {
 		}
 		return almacenar(contexto, tipo, codigo, ".pdf", "application/pdf", contenido, "certificados-votacion", huella,
 				regenerar);
+	}
+
+	/**
+	 * Asigna a cada certificado el número de la persona en el padrón impreso de la mesa y los ordena por
+	 * ese número. Exige primero el PDF del padrón vigente: su huella debe coincidir con el padrón actual
+	 * (si el padrón cambió, hay que regenerarlo antes). El número se calcula con el mismo orden con el que
+	 * se imprime el padrón ({@link #generarPdfPadron}), sin guardar nada en la base de datos.
+	 */
+	private List<CertificadoVotacionDTO> numerarSegunPadron(ReporteMesaDTO contexto,
+			List<CertificadoVotacionDTO> personas) {
+		Integer mesaId = contexto.getMesa().getId();
+		Integer procesoId = contexto.getProceso().getId();
+		contexto.setPadron(padronService.listarDTOsPorMesaIdsYProceso(List.of(mesaId), procesoId));
+		TipoDocumento tipoPadron = obtenerTipo(Constantes.TIPO_PADRON_ELECTORAL_MESA);
+		if (contexto.getPadron().isEmpty()
+				|| buscarDocumentoVigente(mesaId, procesoId, tipoPadron.getId(), hashContextoPadron(contexto)) == null) {
+			throw new NegocioException(mensaje("reportesMesa.certificados.sin.padron"));
+		}
+		java.util.Map<Integer, Integer> numeros = new java.util.HashMap<>();
+		for (int i = 0; i < contexto.getPadron().size(); i++) {
+			PadronDTO fila = contexto.getPadron().get(i);
+			if (fila.getIglesiaPersona() != null && fila.getIglesiaPersona().getPersona() != null) {
+				numeros.putIfAbsent(fila.getIglesiaPersona().getPersona().getId(), i + 1);
+			}
+		}
+		List<CertificadoVotacionDTO> numeradas = new ArrayList<>(personas.size());
+		for (CertificadoVotacionDTO persona : personas) {
+			Integer numero = numeros.get(persona.personaId());
+			if (numero == null) {
+				throw new NegocioException(mensaje("reportesMesa.certificados.sin.padron"));
+			}
+			numeradas.add(persona.conNumero(numero));
+		}
+		numeradas.sort(java.util.Comparator.comparingInt(CertificadoVotacionDTO::numero));
+		return numeradas;
 	}
 
 	/** Tipo documental de las credenciales de la JRV (migración V15). */
