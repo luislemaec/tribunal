@@ -30,6 +30,12 @@ class ReglasDocumentoMesaTest {
         var d = completa(); d.setPersonasCertificado(19);
         assertNotNull(motivo(TipoDocumentoMesa.CERTIFICADOS_VOTACION, d));
     }
+    @Test void certificadosExigenPadronGenerado() {
+        assertEquals(Constantes.getMensaje(DisponibilidadDocumentoMesaService.REQUIERE_PADRON),
+                motivo(TipoDocumentoMesa.CERTIFICADOS_VOTACION, completa()));
+        var d = completa(); d.getDocumentos().put(TipoDocumentoMesa.PADRON_MESA.getNombreTipo(), 1);
+        assertNull(motivo(TipoDocumentoMesa.CERTIFICADOS_VOTACION, d));
+    }
     @Test void certificadosExigenRol() {
         assertNotNull(DisponibilidadDocumentoMesaService.motivo(TipoDocumentoMesa.CERTIFICADOS_VOTACION, completa(), false, true, true));
     }

@@ -31,6 +31,7 @@ import ec.com.antenasur.dto.OpcionPadronDTO;
 import ec.com.antenasur.enums.TipoDocumentoMesa;
 import ec.com.antenasur.exception.NegocioException;
 import ec.com.antenasur.bean.DocumentoBean;
+import ec.com.antenasur.service.tec.DisponibilidadDocumentoMesaService;
 import ec.com.antenasur.service.tec.ReporteMesaService;
 import ec.com.antenasur.service.tec.ActaFisicaEscrutinioService;
 import ec.com.antenasur.util.Constantes;
@@ -286,9 +287,18 @@ public class ReporteMesaController implements Serializable {
 			}
 			String nombre = nombreCorto(tipo);
 			EstadoDocumentoMesaDTO estado = fila.getEstados().get(tipo.name());
+			// Certificados bloqueados solo porque falta el padrón: si el padrón se genera en este mismo lote
+			// (va antes), quedan pendientes; al generarlos se vuelve a validar la disponibilidad.
+			boolean esperaPadron = tipo == TipoDocumentoMesa.CERTIFICADOS_VOTACION && estado != null
+					&& !estado.isPuedeGenerar() && fila.documentoVigente(tipo) == null
+					&& Constantes.getMensaje(DisponibilidadDocumentoMesaService.REQUIERE_PADRON).equals(estado.getMotivoBloqueo())
+					&& lote.getPendientes().contains(TipoDocumentoMesa.PADRON_MESA);
 			if (fila.documentoVigente(tipo) != null) {
 				lote.getResultados().add(new ResultadoGeneracion(nombre, "EXISTENTE",
 						Constantes.getMensaje("reportesMesa.generacion.existente")));
+			} else if (esperaPadron) {
+				lote.getPendientes().add(tipo);
+				lote.getNombresPendientes().add(nombre);
 			} else if (estado == null || !estado.isPuedeGenerar()) {
 				String motivo = estado != null && estado.getMotivoBloqueo() != null ? estado.getMotivoBloqueo()
 						: Constantes.getMensaje("reportesMesa.error.documento.no.disponible");

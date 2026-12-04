@@ -210,6 +210,9 @@ public class DisponibilidadDocumentoMesaService {
                 pendiente ? "PENDIENTE" : !permitido ? "BLOQUEADO" : existe ? "VISUALIZAR" : "GENERAR");
     }
 
+    /** Clave del aviso «primero genere el padrón» de los certificados de votación. */
+    public static final String REQUIERE_PADRON = "reportesMesa.certificados.requiere.padron";
+
     public static String motivo(TipoDocumentoMesa tipo, DependenciasMesaDTO d, boolean revisor, boolean fecha, boolean listas) {
         if (tipo == TipoDocumentoMesa.ACTA_FISICA_ESCRUTINIO) {
             if (!d.isCerrada()) return mensaje("reportesMesa.regla.actaFisica.cierre");
@@ -229,6 +232,10 @@ public class DisponibilidadDocumentoMesaService {
             if (!revisor) return mensaje("reportesMesa.certificados.no.autorizado");
             if (d.getHabilitados() == 0) return mensaje("reportesMesa.certificados.vacio");
             if (d.getHabilitados() != d.getPersonasCertificado()) return mensaje("reportesMesa.certificados.duplicados");
+            // Cada certificado lleva el número de la persona en el padrón impreso: primero el padrón. Que el
+            // padrón siga vigente (misma huella) se comprueba al generar los certificados.
+            if (!d.getDocumentos().containsKey(TipoDocumentoMesa.PADRON_MESA.getNombreTipo()))
+                return mensaje(REQUIERE_PADRON);
         }
         if ((tipo == TipoDocumentoMesa.ACTA_PARCIAL || tipo == TipoDocumentoMesa.CERTIFICADOS_VOTACION) && !fecha)
             return mensaje("reportesMesa.certificados.sin.fecha");
