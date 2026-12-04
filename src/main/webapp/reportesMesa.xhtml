@@ -40,7 +40,7 @@
 									<p:ajax
 										listener="#{reporteMesaController.cambiarCantonDocumental}"
 										process="@this"
-										update=":frmReportesMesa:parroquia :frmReportesMesa:tablaDocumentosMesas" />
+										update=":frmReportesMesa:parroquia :frmReportesMesa:tablaDocumentosMesas :frmReportesMesa:progresoDocumental" />
 								</p:selectOneMenu>
 							</div>
 							<div class="field col-12 md:col-6 lg:col-3">
@@ -56,7 +56,7 @@
 										var="item" itemLabel="#{item.nombre}" itemValue="#{item.id}" />
 									<p:ajax
 										listener="#{reporteMesaController.cambiarParroquiaDocumental}"
-										process="@this" update=":frmReportesMesa:tablaDocumentosMesas" />
+										process="@this" update=":frmReportesMesa:tablaDocumentosMesas :frmReportesMesa:progresoDocumental" />
 								</p:selectOneMenu>
 							</div>
 							<div class="field col-12 md:col-6 lg:col-2">
@@ -80,7 +80,7 @@
 										itemValue="PENDIENTE" />
 									<p:ajax
 										listener="#{reporteMesaController.cambiarEstadoDocumental}"
-										process="@this" update=":frmReportesMesa:tablaDocumentosMesas" />
+										process="@this" update=":frmReportesMesa:tablaDocumentosMesas :frmReportesMesa:progresoDocumental" />
 								</p:selectOneMenu>
 							</div>
 							<div class="field col-12 md:col-6 lg:col-3">
@@ -95,7 +95,7 @@
 										title="#{msg['reportesMesa.buscar']}"
 										action="#{reporteMesaController.buscarDocumentos}"
 										process="@this busqueda"
-										update=":frmReportesMesa:tablaDocumentosMesas" />
+										update=":frmReportesMesa:tablaDocumentosMesas :frmReportesMesa:progresoDocumental" />
 								</div>
 							</div>
 							<div class="field col-12 lg:col-1">
@@ -113,6 +113,23 @@
 						action="#{reporteMesaController.actualizarDisponibilidadDocumental}"
 						process="@this"
 						update=":frmReportesMesa:panelPrincipal :frmGlobal:growlGlobal" />
+					<p:outputPanel id="progresoDocumental" styleClass="tec-progreso-docs mb-3">
+						<div class="tec-progreso-docs__cabecera">
+							<h:outputFormat value="#{msg['reportesMesa.progreso.resumen']}" styleClass="tec-progreso-docs__titulo">
+								<f:param value="#{reporteMesaController.progresoDocumental.completas}" />
+								<f:param value="#{reporteMesaController.progresoDocumental.total}" />
+								<f:param value="#{reporteMesaController.progresoDocumental.porcentaje}" />
+							</h:outputFormat>
+						</div>
+						<p:progressBar value="#{reporteMesaController.progresoDocumental.porcentaje}" displayOnly="true"
+							labelTemplate="{value} %" styleClass="tec-progreso-docs__barra" />
+						<div class="tec-progreso-docs__desglose">
+							<span><i class="pi pi-check-circle tec-docs-estado__icono--success" />#{msg['reportesMesa.estado.completo']}: <strong>#{reporteMesaController.progresoDocumental.completas}</strong></span>
+							<span><i class="pi pi-chart-line tec-docs-estado__icono--info" />#{msg['reportesMesa.estado.avanzado']}: <strong>#{reporteMesaController.progresoDocumental.avanzadas}</strong></span>
+							<span><i class="pi pi-clock tec-docs-estado__icono--warning" />#{msg['reportesMesa.estado.parcial']}: <strong>#{reporteMesaController.progresoDocumental.parciales}</strong></span>
+							<span><i class="pi pi-circle tec-docs-estado__icono--secondary" />#{msg['reportesMesa.estado.pendiente']}: <strong>#{reporteMesaController.progresoDocumental.pendientes}</strong></span>
+						</div>
+					</p:outputPanel>
 					<p:dataTable id="tablaDocumentosMesas"
 						value="#{reporteMesaController.resumenesDocumentales}" var="fila"
 						paginator="true" rows="10"
@@ -190,13 +207,13 @@
 										rendered="#{fila.estados['PADRON_MESA'].puedeGenerar}"
 										action="#{reporteMesaController.generarDocumentoMesa(fila.mesaId, fila.recintoId, 'PADRON_MESA', false)}"
 										process="@this"
-										update=":frmReportesMesa:tablaDocumentosMesas :frmGlobal:growlGlobal" />
+										update=":frmReportesMesa:tablaDocumentosMesas :frmReportesMesa:progresoDocumental :frmGlobal:growlGlobal" />
 									<p:menuitem value="#{msg['reportesMesa.accion.regenerar.nueva']}"
 										icon="pi pi-sync" title="#{msg['reportesMesa.accion.regenerar.ayuda']}"
 										rendered="#{fila.estados['PADRON_MESA'].puedeRegenerar}"
 										action="#{reporteMesaController.generarDocumentoMesa(fila.mesaId, fila.recintoId, 'PADRON_MESA', true)}"
 										process="@this"
-										update=":frmReportesMesa:tablaDocumentosMesas :frmGlobal:growlGlobal">
+										update=":frmReportesMesa:tablaDocumentosMesas :frmReportesMesa:progresoDocumental :frmGlobal:growlGlobal">
 										<p:confirm header="#{msg['reportesMesa.confirmar.regenerar.titulo']}"
 											message="#{msg['reportesMesa.confirmar.regenerar']}"
 											icon="pi pi-exclamation-triangle" />
@@ -231,13 +248,13 @@
 										rendered="#{fila.estados['CREDENCIALES_JRV'].puedeGenerar}"
 										action="#{reporteMesaController.generarDocumentoMesa(fila.mesaId, fila.recintoId, 'CREDENCIALES_JRV', false)}"
 										process="@this"
-										update=":frmReportesMesa:tablaDocumentosMesas :frmGlobal:growlGlobal" />
+										update=":frmReportesMesa:tablaDocumentosMesas :frmReportesMesa:progresoDocumental :frmGlobal:growlGlobal" />
 									<p:menuitem value="#{msg['reportesMesa.credenciales.regenerar']}"
 										icon="pi pi-sync" title="#{msg['reportesMesa.accion.regenerar.ayuda']}"
 										rendered="#{fila.estados['CREDENCIALES_JRV'].puedeRegenerar}"
 										action="#{reporteMesaController.generarDocumentoMesa(fila.mesaId, fila.recintoId, 'CREDENCIALES_JRV', true)}"
 										process="@this"
-										update=":frmReportesMesa:tablaDocumentosMesas :frmGlobal:growlGlobal">
+										update=":frmReportesMesa:tablaDocumentosMesas :frmReportesMesa:progresoDocumental :frmGlobal:growlGlobal">
 										<p:confirm header="#{msg['reportesMesa.confirmar.regenerar.titulo']}"
 											message="#{msg['reportesMesa.credenciales.confirmar.regenerar']}"
 											icon="pi pi-exclamation-triangle" />
@@ -261,13 +278,13 @@
 										rendered="#{fila.estados['ACTA_PARCIAL'].puedeGenerar}"
 										action="#{reporteMesaController.generarDocumentoMesa(fila.mesaId, fila.recintoId, 'ACTA_PARCIAL', false)}"
 										process="@this"
-										update=":frmReportesMesa:tablaDocumentosMesas :frmGlobal:growlGlobal" />
+										update=":frmReportesMesa:tablaDocumentosMesas :frmReportesMesa:progresoDocumental :frmGlobal:growlGlobal" />
 									<p:menuitem value="#{msg['reportesMesa.accion.regenerar.nueva']}"
 										icon="pi pi-sync" title="#{msg['reportesMesa.accion.regenerar.ayuda']}"
 										rendered="#{fila.estados['ACTA_PARCIAL'].puedeRegenerar}"
 										action="#{reporteMesaController.generarDocumentoMesa(fila.mesaId, fila.recintoId, 'ACTA_PARCIAL', true)}"
 										process="@this"
-										update=":frmReportesMesa:tablaDocumentosMesas :frmGlobal:growlGlobal">
+										update=":frmReportesMesa:tablaDocumentosMesas :frmReportesMesa:progresoDocumental :frmGlobal:growlGlobal">
 										<p:confirm header="#{msg['reportesMesa.confirmar.regenerar.titulo']}"
 											message="#{msg['reportesMesa.confirmar.regenerar']}"
 											icon="pi pi-exclamation-triangle" />
@@ -302,13 +319,13 @@
 										rendered="#{fila.estados['CERTIFICADOS_VOTACION'].puedeGenerar}"
 										action="#{reporteMesaController.generarDocumentoMesa(fila.mesaId, fila.recintoId, 'CERTIFICADOS_VOTACION', false)}"
 										process="@this"
-										update=":frmReportesMesa:tablaDocumentosMesas :frmGlobal:growlGlobal" />
+										update=":frmReportesMesa:tablaDocumentosMesas :frmReportesMesa:progresoDocumental :frmGlobal:growlGlobal" />
 									<p:menuitem value="#{msg['reportesMesa.accion.regenerar.nueva']}"
 										icon="pi pi-sync" title="#{msg['reportesMesa.accion.regenerar.ayuda']}"
 										rendered="#{fila.estados['CERTIFICADOS_VOTACION'].puedeRegenerar}"
 										action="#{reporteMesaController.generarDocumentoMesa(fila.mesaId, fila.recintoId, 'CERTIFICADOS_VOTACION', true)}"
 										process="@this"
-										update=":frmReportesMesa:tablaDocumentosMesas :frmGlobal:growlGlobal">
+										update=":frmReportesMesa:tablaDocumentosMesas :frmReportesMesa:progresoDocumental :frmGlobal:growlGlobal">
 										<p:confirm header="#{msg['reportesMesa.confirmar.regenerar.titulo']}"
 											message="#{msg['reportesMesa.confirmar.regenerar']}"
 											icon="pi pi-exclamation-triangle" />
@@ -528,7 +545,7 @@
 							disabled="#{not reporteMesaController.resultadosActaFinalCuadrados or not reporteMesaController.revisionActaFinal.revisada}"
 							actionListener="#{reporteMesaController.guardarActaFinal}"
 							process=":frmReportesMesa:pnlResultadosFinales @this"
-							update=":frmReportesMesa:dlgActaFisica :frmReportesMesa:tablaDocumentosMesas :frmGlobal:growlGlobal">
+							update=":frmReportesMesa:dlgActaFisica :frmReportesMesa:tablaDocumentosMesas :frmReportesMesa:progresoDocumental :frmGlobal:growlGlobal">
 							<p:confirm
 								header="#{msg['reportesMesa.actaFisica.confirmar.titulo']}"
 								message="#{msg['reportesMesa.actaFisica.confirmar']}"
@@ -544,10 +561,10 @@
 					process="@this" update=":frmReportesMesa:pnlGeneracion" global="false"
 					oncomplete="TecGeneracion.continuar(args)" />
 				<p:remoteCommand name="tecFinalizarGeneracion" action="#{reporteMesaController.finalizarGeneracionMesa}"
-					process="@this" update=":frmReportesMesa:tablaDocumentosMesas :frmReportesMesa:pnlGeneracion :frmGlobal:growlGlobal"
+					process="@this" update=":frmReportesMesa:tablaDocumentosMesas :frmReportesMesa:progresoDocumental :frmReportesMesa:pnlGeneracion :frmGlobal:growlGlobal"
 					global="false" />
 				<p:remoteCommand name="tecCancelarGeneracion" action="#{reporteMesaController.cancelarGeneracionMesa}"
-					process="@this" update=":frmReportesMesa:tablaDocumentosMesas :frmGlobal:growlGlobal" global="false" />
+					process="@this" update=":frmReportesMesa:tablaDocumentosMesas :frmReportesMesa:progresoDocumental :frmGlobal:growlGlobal" global="false" />
 				<p:dialog id="dlgGeneracion" widgetVar="dlgGeneracion" modal="true" closable="false"
 					closeOnEscape="false" draggable="false" resizable="false" responsive="true"
 					styleClass="tec-dialog tec-dialog--md tec-generacion"

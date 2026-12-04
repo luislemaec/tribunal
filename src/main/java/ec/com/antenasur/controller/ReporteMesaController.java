@@ -704,6 +704,7 @@ public class ReporteMesaController implements Serializable {
 		primeraFilaDocumental = 0;
 		if (procesoId == null) {
 			resumenesDocumentales = new ArrayList<>();
+			alcanceDocumental = new ArrayList<>();
 			return;
 		}
 		try {
@@ -713,18 +714,53 @@ public class ReporteMesaController implements Serializable {
 			resumenesDocumentales
 					.removeIf(fila -> (cantonDocumentalId != null && !cantonDocumentalId.equals(fila.getCantonId()))
 							|| (parroquiaDocumentalId != null && !parroquiaDocumentalId.equals(fila.getParroquiaId())));
-			if (estadoDocumental != null) {
-				resumenesDocumentales.removeIf(fila -> !estadoDocumental.equals(fila.getEstadoDocumental()));
-			}
 			if (busquedaDocumental != null && !busquedaDocumental.isBlank()) {
 				String texto = busquedaDocumental.trim().toLowerCase(java.util.Locale.ROOT);
 				resumenesDocumentales.removeIf(
 						fila -> !(texto(fila.getRecinto()).contains(texto) || texto(fila.getMesa()).contains(texto)));
 			}
+			// Alcance de la barra de progreso: los mismos filtros, salvo el de estado.
+			alcanceDocumental = new ArrayList<>(resumenesDocumentales);
+			if (estadoDocumental != null) {
+				resumenesDocumentales.removeIf(fila -> !estadoDocumental.equals(fila.getEstadoDocumental()));
+			}
 		} catch (NegocioException e) {
 			resumenesDocumentales = new ArrayList<>();
+			alcanceDocumental = new ArrayList<>();
 			JsfUtil.addWarningMessage(e.getMessage());
 		}
+	}
+
+	/** Mesas filtradas por cantón, parroquia y búsqueda (sin el filtro de estado): base de la barra de progreso. */
+	private List<MesaDocumentosDTO> alcanceDocumental = new ArrayList<>();
+
+	/**
+	 * Avance documental del alcance: mesas con todos los documentos generables vigentes (COMPLETO) sobre el
+	 * total, con el desglose por estado. El acta física tiene su propio estado y no entra en el cálculo.
+	 */
+	public record ProgresoDocumental(int total, int completas, int avanzadas, int parciales, int pendientes) {
+		public int getPorcentaje() {
+			return total == 0 ? 0 : (int) Math.floor(completas * 100.0 / total);
+		}
+
+		public int getTotal() { return total; }
+		public int getCompletas() { return completas; }
+		public int getAvanzadas() { return avanzadas; }
+		public int getParciales() { return parciales; }
+		public int getPendientes() { return pendientes; }
+	}
+
+	public ProgresoDocumental getProgresoDocumental() {
+		int completas = 0, avanzadas = 0, parciales = 0, pendientes = 0;
+		for (MesaDocumentosDTO fila : alcanceDocumental) {
+			switch (fila.getEstadoDocumental()) {
+			case "COMPLETO" -> completas++;
+			case "AVANZADO" -> avanzadas++;
+			case "PENDIENTE" -> pendientes++;
+			default -> parciales++;
+			}
+		}
+		return new ProgresoDocumental(alcanceDocumental.size(), completas, avanzadas, parciales, pendientes);
 	}
 
 	private void actualizarResumenDocumental(Integer mesaId) {
@@ -732,6 +768,12 @@ public class ReporteMesaController implements Serializable {
 				presidenteRestringido);
 		if (actualizado == null)
 			return;
+		for (int i = 0; i < alcanceDocumental.size(); i++) {
+			if (mesaId.equals(alcanceDocumental.get(i).getMesaId())) {
+				alcanceDocumental.set(i, actualizado);
+				break;
+			}
+		}
 		for (int i = 0; i < resumenesDocumentales.size(); i++) {
 			if (mesaId.equals(resumenesDocumentales.get(i).getMesaId())) {
 				if (estadoDocumental != null && !estadoDocumental.equals(actualizado.getEstadoDocumental()))

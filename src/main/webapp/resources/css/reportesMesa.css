@@ -52,3 +52,12 @@
     .tec-generacion__item { grid-template-columns:1.1rem 1fr; }
     .tec-generacion__detalle { grid-column:2; }
 }
+
+/* Avance documental: mesas con todos los documentos generables vigentes, con desglose por estado. */
+.tec-progreso-docs { padding:.75rem 1rem; border:1px solid var(--surface-border); border-radius:6px; background:var(--surface-50, #f8fafc); }
+.tec-progreso-docs__cabecera { margin-bottom:.5rem; }
+.tec-progreso-docs__titulo { color:var(--text-color); font-size:var(--tec-fs-md); font-weight:var(--tec-fw-medium, 500); font-variant-numeric:tabular-nums; }
+.tec-progreso-docs__barra { margin-bottom:.5rem; }
+.tec-progreso-docs__desglose { display:flex; flex-wrap:wrap; gap:.4rem 1.25rem; color:var(--text-color-secondary); font-size:var(--tec-fs-meta); font-variant-numeric:tabular-nums; }
+.tec-progreso-docs__desglose span { display:inline-flex; align-items:center; gap:.3rem; }
+.tec-progreso-docs__desglose strong { color:var(--text-color); font-weight:var(--tec-fw-bold, 700); }
