@@ -99,6 +99,10 @@ public class ReporteMesaController implements Serializable {
 	private Integer mesaId;
 	@Getter
 	private boolean presidenteRestringido;
+
+	/** Mesas «Sin empadronados» (no listadas) en el cantón y la parroquia elegidos, para el aviso. */
+	@Getter
+	private long mesasSinEmpadronados;
 	@Getter
 	private ProcesoElectoralDTO procesoActivo;
 	@Getter
@@ -702,6 +706,7 @@ public class ReporteMesaController implements Serializable {
 
 	private void cargarResumenesDocumentales() {
 		primeraFilaDocumental = 0;
+		mesasSinEmpadronados = 0;
 		if (procesoId == null) {
 			resumenesDocumentales = new ArrayList<>();
 			alcanceDocumental = new ArrayList<>();
@@ -719,6 +724,8 @@ public class ReporteMesaController implements Serializable {
 				resumenesDocumentales.removeIf(
 						fila -> !(texto(fila.getRecinto()).contains(texto) || texto(fila.getMesa()).contains(texto)));
 			}
+			mesasSinEmpadronados = reporteMesaService.contarMesasSinEmpadronados(procesoId, cantonDocumentalId,
+					parroquiaDocumentalId);
 			// Alcance de la barra de progreso: los mismos filtros, salvo el de estado.
 			alcanceDocumental = new ArrayList<>(resumenesDocumentales);
 			if (estadoDocumental != null) {

@@ -49,6 +49,42 @@ public class ActaFisicaEscrutinioService {
     @Inject private DisponibilidadDocumentoMesaService disponibilidadDocumental;
     /** Avisos push de la App móvil; no hace nada si las notificaciones están desactivadas. */
     @Inject private NotificacionMovilService notificacionMovil;
+    @Inject private ec.com.antenasur.facade.tec.DocumentoFacade documentoFacade;
+
+    /** Folio del formulario de Acta Parcial (ReporteMesaService): AP-PE{proceso}-R{recinto}-M{mesa}-V{versión}. */
+    private static final java.util.regex.Pattern FOLIO_ACTA_PARCIAL =
+            java.util.regex.Pattern.compile("AP-PE\\d+-R\\d+-M\\d+-V\\d+");
+
+    /** Mesa identificada por el código de barras del acta impresa, con su versión y la vigente. */
+    public record FolioActaLeido(Integer mesaId, String mesaNombre, Integer version, Integer versionVigente) {
+        public boolean isVersionVigente() {
+            return versionVigente != null && versionVigente.equals(version);
+        }
+    }
+
+    /**
+     * Resuelve el código de barras del formulario de Acta Parcial impreso (el que luego se carga
+     * como acta física) a su mesa en el proceso indicado. Normaliza lo que alteran los lectores
+     * configurados con otra distribución de teclado (el guion como apóstrofo o signo de
+     * interrogación) y valida el formato antes de consultar. Acepta versiones anteriores: la
+     * pantalla advierte si no es la vigente.
+     */
+    public FolioActaLeido resolverFolioActaParcial(String lectura, Integer procesoId) {
+        String folio = lectura == null ? "" : lectura.trim().toUpperCase(Locale.ROOT)
+                .replace('\'', '-').replace('?', '-').replace('_', '-').replaceAll("\\s+", "");
+        if (!FOLIO_ACTA_PARCIAL.matcher(folio).matches()) {
+            throw new NegocioException(ec.com.antenasur.util.Constantes.getMensaje("actaE.codigo.formato"));
+        }
+        TipoDocumento tipo = tipoDocumentoFacade.buscarActivoPorNombre(ec.com.antenasur.util.Constantes.TIPO_ACTA_PARCIAL_ESCRUTINIO);
+        Documentos documento = tipo == null ? null : documentoFacade.buscarPorFolio(folio, procesoId, tipo.getId());
+        if (documento == null || documento.getMesa() == null) {
+            throw new NegocioException(ec.com.antenasur.util.Constantes.getMensaje("actaE.codigo.noEncontrado", folio));
+        }
+        Documentos vigente = documentoFacade.buscarActivoPorMesaProcesoTipo(documento.getMesa().getId(), procesoId,
+                tipo.getId());
+        return new FolioActaLeido(documento.getMesa().getId(), documento.getMesa().getNombre(), documento.getVersion(),
+                vigente != null ? vigente.getVersion() : null);
+    }
     @Resource(lookup = "java:comp/TransactionSynchronizationRegistry")
     private TransactionSynchronizationRegistry transacciones;
     @Resource private SessionContext sessionContext;

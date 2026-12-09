@@ -129,6 +129,11 @@
 							<span><i class="pi pi-clock tec-docs-estado__icono--warning" />#{msg['reportesMesa.estado.parcial']}: <strong>#{reporteMesaController.progresoDocumental.parciales}</strong></span>
 							<span><i class="pi pi-circle tec-docs-estado__icono--secondary" />#{msg['reportesMesa.estado.pendiente']}: <strong>#{reporteMesaController.progresoDocumental.pendientes}</strong></span>
 						</div>
+						<!-- Mesas sin empadronados: no se listan (no tienen documentos); el aviso remite a Padrón. -->
+						<h:outputFormat value="#{msg['reportesMesa.sin.empadronados']}" styleClass="block mt-2 text-600"
+							rendered="#{reporteMesaController.mesasSinEmpadronados gt 0}">
+							<f:param value="#{reporteMesaController.mesasSinEmpadronados}" />
+						</h:outputFormat>
 					</p:outputPanel>
 					<p:dataTable id="tablaDocumentosMesas"
 						value="#{reporteMesaController.resumenesDocumentales}" var="fila"

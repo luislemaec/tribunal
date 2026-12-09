@@ -266,6 +266,9 @@ public class ActaEController implements Serializable {
      */
     private List<ActaEGerencialDTO> filasEscrutinioProceso = new ArrayList<>();
 
+    /** Mesas con padrón excluidas del listado por no tener la junta JRV completa. */
+    private List<MesaDTO> mesasSinJuntaProceso = new ArrayList<>();
+
     /** Búsqueda compacta por recinto o número de mesa, sobre el listado ya cargado. */
     @Setter
     @Getter
@@ -530,7 +533,12 @@ public class ActaEController implements Serializable {
             parroquiaSeleccionado = new Geograp();
             if (cantonSeleccionado.getId() != null) {
                 this.cantonSeleccionado = geograpBean.getById(this.cantonSeleccionado.getId());
-                this.parroquias = geograpBean.getByFatherGeograp(this.cantonSeleccionado);
+                if (usuarioConsultaGerencial) {
+                    // Solo parroquias con mesas en el listado.
+                    cargarParroquiasDelListado();
+                } else {
+                    this.parroquias = geograpBean.getByFatherGeograp(this.cantonSeleccionado);
+                }
             }
         } catch (Exception e) {
             log.warn("NO SE PUDO CARGAR PARROQUIAS", e);
@@ -633,6 +641,7 @@ public class ActaEController implements Serializable {
      */
     public void consultarEscrutiniosGerenciales() {
         filasEscrutinioProceso = new ArrayList<>();
+        mesasSinJuntaProceso = new ArrayList<>();
         if (!usuarioConsultaGerencial) {
             listaConsultaGerencial = new ArrayList<>();
             limpiarResumenGerencial();
@@ -674,6 +683,7 @@ public class ActaEController implements Serializable {
         }
         Map<Integer, ec.com.antenasur.dto.EstadoJuntaDTO> juntas = mesaIds.isEmpty() ? Map.of()
                 : miembroJRVService.consultarEstadosJuntas(procesoId, mesaIds);
+        java.util.Set<Integer> antesDeJunta = new java.util.HashSet<>(mesaIds);
         mesaIds.removeIf(id -> {
             ec.com.antenasur.dto.EstadoJuntaDTO junta = juntas.get(id);
             String responsable = responsables.get(id);
@@ -683,6 +693,15 @@ public class ActaEController implements Serializable {
                     && cabecera.getEstadoEscrutinio() != EstadoEscrutinio.PENDIENTE;
             return !juntaCompleta && !escrutinioIniciado;
         });
+        // Mesas con padrón que quedan fuera por no tener la junta completa: no se listan, pero se
+        // informan en un aviso para que se completen en Miembros de JRV.
+        mesasSinJuntaProceso = new ArrayList<>();
+        for (MesaDTO mesa : mesas) {
+            if (mesa != null && mesa.getId() != null && antesDeJunta.contains(mesa.getId())
+                    && !mesaIds.contains(mesa.getId()) && sufragantes.containsKey(mesa.getId())) {
+                mesasSinJuntaProceso.add(mesa);
+            }
+        }
         mesas.removeIf(mesa -> mesa == null || mesa.getId() == null || !mesaIds.contains(mesa.getId()));
         mesasValidadasProceso = new java.util.HashSet<>(resumenEscrutinioService.mesasValidadas(procesoId, mesaIds));
         Map<Integer, List<Documentos>> actas = documentoBean.getDocumentosPorEntidadesYTipoDoc(
@@ -703,7 +722,70 @@ public class ActaEController implements Serializable {
                     : null);
             filasEscrutinioProceso.add(fila);
         }
+        cargarCantonesDelListado();
         aplicarFiltrosEscrutinio();
+    }
+
+    /**
+     * Cantones del filtro: solo los que tienen mesas en el listado, armados en memoria (sin
+     * consultas). Si el cantón elegido ya no tiene mesas, se libera junto con su parroquia.
+     */
+    private void cargarCantonesDelListado() {
+        Map<Integer, String> opciones = new java.util.TreeMap<>();
+        for (ActaEGerencialDTO fila : filasEscrutinioProceso) {
+            if (fila.getCantonId() != null) {
+                opciones.putIfAbsent(fila.getCantonId(), fila.getCanton());
+            }
+        }
+        cantones = opcionesGeograficas(opciones);
+        if (cantonSeleccionado != null && cantonSeleccionado.getId() != null
+                && !opciones.containsKey(cantonSeleccionado.getId())) {
+            cantonSeleccionado = new Geograp();
+            parroquiaSeleccionado = new Geograp();
+        }
+        cargarParroquiasDelListado();
+    }
+
+    /** Parroquias del filtro: solo las del cantón elegido que tienen mesas en el listado. */
+    private void cargarParroquiasDelListado() {
+        Integer cantonId = cantonSeleccionado != null ? cantonSeleccionado.getId() : null;
+        Map<Integer, String> opciones = new java.util.TreeMap<>();
+        if (cantonId != null) {
+            for (ActaEGerencialDTO fila : filasEscrutinioProceso) {
+                if (cantonId.equals(fila.getCantonId()) && fila.getParroquiaId() != null) {
+                    opciones.putIfAbsent(fila.getParroquiaId(), fila.getParroquia());
+                }
+            }
+        }
+        parroquias = opcionesGeograficas(opciones);
+        if (parroquiaSeleccionado != null && parroquiaSeleccionado.getId() != null
+                && !opciones.containsKey(parroquiaSeleccionado.getId())) {
+            parroquiaSeleccionado = new Geograp();
+        }
+    }
+
+    /** Opciones ordenadas por nombre, como las mostraba el catálogo geográfico. */
+    private static List<Geograp> opcionesGeograficas(Map<Integer, String> opciones) {
+        List<Geograp> resultado = new ArrayList<>();
+        opciones.forEach((id, nombre) -> {
+            Geograp g = new Geograp();
+            g.setId(id);
+            g.setName(nombre);
+            resultado.add(g);
+        });
+        resultado.sort(java.util.Comparator.comparing(g -> g.getName() == null ? "" : g.getName(),
+                String.CASE_INSENSITIVE_ORDER));
+        return resultado;
+    }
+
+    /** Mesas con padrón sin junta completa (no listadas) en el cantón y la parroquia elegidos. */
+    public long getMesasSinJuntaGerencial() {
+        Integer cantonId = cantonSeleccionado != null ? cantonSeleccionado.getId() : null;
+        Integer parroquiaId = parroquiaSeleccionado != null ? parroquiaSeleccionado.getId() : null;
+        return mesasSinJuntaProceso.stream()
+                .filter(m -> cantonId == null || cantonId.equals(obtenerCantonId(m)))
+                .filter(m -> parroquiaId == null || parroquiaId.equals(obtenerParroquiaId(m)))
+                .count();
     }
 
     /**
@@ -836,8 +918,9 @@ public class ActaEController implements Serializable {
         busquedaEscrutinio = null;
         limpiarFiltrosTabla();
         procesoConsultaId = procesoActivo != null ? procesoActivo.getId() : null;
-        // Recupera la provincia operativa y sus cantones, no deja la geografía vacía.
+        // Recupera la provincia operativa; los cantones del filtro salen del listado cargado.
         cargarGeografiaOperativa();
+        cargarCantonesDelListado();
         parroquias = new ArrayList<>();
         listaRecintos = new ArrayList<>();
         listaMesas = new ArrayList<>();
@@ -1883,6 +1966,56 @@ public class ActaEController implements Serializable {
         pasoVisible = actaFisica == null ? 3 : 4;
         if (actaFisica != null) {
             verActaFisica();
+        }
+    }
+
+    /** Lectura del lector de código de barras (folio del formulario de Acta Parcial impreso). */
+    @Getter
+    @Setter
+    private String codigoBarrasActa;
+
+    /**
+     * Abre el acta física de la mesa cuyo formulario impreso se leyó con el lector, como el botón
+     * «Acta física» de su fila: la muestra si ya está cargada o abre la carga si la mesa está
+     * cerrada; si aún no está cerrada, abre su escrutinio con un aviso. Solo para las mesas del
+     * listado (con padrón y junta completa), con los mismos permisos de la fila. Una versión que
+     * ya no es la vigente se abre igual, con advertencia. El campo se limpia tras cada lectura.
+     */
+    public void buscarPorCodigoBarrasActa() {
+        String lectura = codigoBarrasActa;
+        codigoBarrasActa = null;
+        if (!usuarioConsultaGerencial || !(isPuedeOperarActa() || isUsuarioRevisorActas())) {
+            JsfUtil.addErrorMessageFromBundle("actaE.mensaje.accesoDenegado");
+            return;
+        }
+        if (lectura == null || lectura.isBlank()) {
+            return;
+        }
+        try {
+            var leido = actaFisicaEscrutinioService.resolverFolioActaParcial(lectura, procesoConsultaId);
+            ActaEGerencialDTO fila = filasEscrutinioProceso.stream()
+                    .filter(f -> leido.mesaId().equals(f.getMesaId())).findFirst().orElse(null);
+            if (fila == null) {
+                JsfUtil.addWarningMessage(Constantes.getMensaje("actaE.codigo.fueraListado", leido.mesaNombre()));
+                return;
+            }
+            boolean actaFisicaDisponible = fila.isTieneActaFisica()
+                    || fila.getEstadoEscrutinio() == EstadoEscrutinio.CERRADO;
+            if (isUsuarioRevisorActas() && actaFisicaDisponible) {
+                abrirActaFisicaMesa(fila);
+            } else {
+                gestionarEscrutinioMesa(fila);
+                if (!actaFisicaDisponible && isPuedeConsultarMesa()) {
+                    JsfUtil.addWarningMessage(Constantes.getMensaje("actaE.codigo.noCerrada", fila.getMesa()));
+                }
+            }
+            if (!leido.isVersionVigente()) {
+                JsfUtil.addWarningMessage(leido.versionVigente() == null
+                        ? Constantes.getMensaje("actaE.codigo.sinVigente", leido.version())
+                        : Constantes.getMensaje("actaE.codigo.versionAnterior", leido.version(), leido.versionVigente()));
+            }
+        } catch (NegocioException e) {
+            JsfUtil.addWarningMessage(e.getMessage());
         }
     }
 

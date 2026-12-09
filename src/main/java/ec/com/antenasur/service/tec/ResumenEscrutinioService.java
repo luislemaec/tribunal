@@ -45,6 +45,25 @@ public class ResumenEscrutinioService {
      * @param recintos número de recintos del filtro
      * @param mesaIds  mesas del filtro geográfico (activas)
      */
+    /**
+     * De las mesas indicadas, las del proceso activo: con empadronados o con escrutinio registrado
+     * (mismo universo que actaE). Una mesa «Sin empadronados» no tiene nada que escrutar.
+     */
+    public java.util.Set<Integer> mesasDelProcesoActivo(List<Integer> mesaIds) {
+        java.util.Set<Integer> resultado = new java.util.HashSet<>();
+        ProcesoElectoral proceso = procesoElectoralFacade.getActivo();
+        if (proceso == null || proceso.getId() == null || mesaIds == null || mesaIds.isEmpty()) {
+            return resultado;
+        }
+        resultado.addAll(padronFacade.contarSufragantesPorMesas(proceso.getId(), mesaIds).keySet());
+        for (Integer mesaId : escrutinioCabeceraFacade.buscarPorProcesoIndexadoPorMesa(proceso.getId()).keySet()) {
+            if (mesaIds.contains(mesaId)) {
+                resultado.add(mesaId);
+            }
+        }
+        return resultado;
+    }
+
     public ResumenEscrutinioDTO resumir(long recintos, List<Integer> mesaIds) {
         ResumenEscrutinioDTO resumen = new ResumenEscrutinioDTO();
         resumen.setRecintos(recintos);

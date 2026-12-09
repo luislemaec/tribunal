@@ -291,6 +291,8 @@
                                styleClass="flex align-items-center gap-2 mb-3" layout="block">
                     <i class="pi pi-info-circle" aria-hidden="true"/>
                     <h:outputText value="#{msg['mjrv.mesas.sin.iglesias']}"/>
+                    <h:outputText value=" #{msg['mjrv.mesas.sin.padron.miembros']}"
+                                  rendered="#{jrvController.totalMiembrosDesignados gt 0}"/>
                 </p:outputPanel>
                 <!-- Junta registrada como completa: ya no admite integrantes; el formulario y la lista de
                      disponibles se ocultan y queda la tabla de miembros asignados. -->

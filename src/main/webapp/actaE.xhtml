@@ -82,6 +82,11 @@
                                    severity="info" icon="pi pi-users"/>
                         </div>
                     </div>
+                    <!-- Mesas con padrón sin junta JRV completa: no se listan ni cuentan en el avance. -->
+                    <h:outputFormat value="#{msg['actaE.resumen.sinJunta']}" styleClass="block mt-2 text-600"
+                                    rendered="#{actaEController.mesasSinJuntaGerencial gt 0}">
+                        <f:param value="#{actaEController.mesasSinJuntaGerencial}"/>
+                    </h:outputFormat>
                 </p:outputPanel>
 
                 <!-- Filtros operativos: solo Cantón, Parroquia y búsqueda. Recinto y mesa
@@ -116,7 +121,7 @@
                             </p:selectOneMenu>
                         </div>
                         <!-- Situación y Recinto se filtran en la propia tabla. -->
-                        <div class="field col-12 md:col-8 lg:col-6 mb-2 lg:mb-0">
+                        <div class="field col-12 md:col-8 #{actaEController.puedeOperarActa or actaEController.usuarioRevisorActas ? 'lg:col-3' : 'lg:col-6'} mb-2 lg:mb-0">
                             <p:outputLabel for="busquedaEscrutinio" styleClass="tec-field-label"
                                            value="#{msg['actaE.buscar']}"/>
                             <p:inputText id="busquedaEscrutinio" value="#{actaEController.busquedaEscrutinio}"
@@ -127,6 +132,26 @@
                                         update=":frmActaE:tabActaE:tblConsultaGerencial :frmActaE:tabActaE:pnlResumenGerencial"/>
                             </p:inputText>
                         </div>
+                        <!-- Lector de código de barras: el lector escribe el folio del Acta Parcial impresa
+                             y pulsa Enter; abre el acta física de esa mesa (como el botón de su fila). -->
+                        <ui:fragment rendered="#{actaEController.puedeOperarActa or actaEController.usuarioRevisorActas}">
+                            <div class="field col-12 md:col-4 lg:col-3 mb-2 lg:mb-0">
+                                <p:outputLabel for="codigoBarrasActa" styleClass="tec-field-label"
+                                               value="#{msg['actaE.codigo.etiqueta']}"/>
+                                <div class="ui-inputgroup">
+                                    <p:inputText id="codigoBarrasActa" value="#{actaEController.codigoBarrasActa}"
+                                                 styleClass="w-full" maxlength="64" autocomplete="off"
+                                                 placeholder="#{msg['actaE.codigo.placeholder']}"
+                                                 onkeydown="if (event.key === 'Enter') { PF('btnLeerCodigoActa').jq.click(); return false; }"/>
+                                    <p:commandButton id="btnLeerCodigoActa" widgetVar="btnLeerCodigoActa" icon="pi pi-barcode"
+                                                     title="#{msg['actaE.codigo.boton']}" ariaLabel="#{msg['actaE.codigo.boton']}"
+                                                     actionListener="#{actaEController.buscarPorCodigoBarrasActa}"
+                                                     process="@this codigoBarrasActa" update=":frmActaE :frmGlobal:growlGlobal"
+                                                     onstart="PF('statusDialog').show()"
+                                                     oncomplete="PF('statusDialog').hide(); var c = document.getElementById('frmActaE:tabActaE:codigoBarrasActa'); if (c &amp;&amp; c.offsetParent) { c.focus(); }"/>
+                                </div>
+                            </div>
+                        </ui:fragment>
                         <div class="field col-12 lg:col-2 flex align-items-end gap-2 mb-0">
                             <p:commandButton icon="pi pi-filter-slash" title="#{msg['actaE.boton.limpiar']}"
                                              ariaLabel="#{msg['actaE.boton.limpiar']}"
@@ -139,7 +164,7 @@
                                              styleClass="ui-button-outlined"
                                              actionListener="#{actaEController.consultarEscrutiniosGerenciales}"
                                              process="@this"
-                                             update=":frmActaE:tabActaE:tblConsultaGerencial :frmActaE:tabActaE:pnlResumenGerencial"
+                                             update=":frmActaE:tabActaE:canton :frmActaE:tabActaE:parroquia :frmActaE:tabActaE:tblConsultaGerencial :frmActaE:tabActaE:pnlResumenGerencial"
                                              onstart="PF('statusDialog').show()" oncomplete="PF('statusDialog').hide()"/>
                         </div>
                     </div>

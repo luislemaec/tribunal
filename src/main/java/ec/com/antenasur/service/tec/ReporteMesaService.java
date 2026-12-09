@@ -87,6 +87,8 @@ public class ReporteMesaService {
 	private AccesoDocumentoMesaService accesoDocumental;
 	@Inject
 	private DisponibilidadDocumentoMesaService disponibilidad;
+	@Inject
+	private ec.com.antenasur.facade.tec.GestionPadronFacade gestionPadronFacade;
 
 	public static final String TIPO_CERTIFICADOS = "CERTIFICADOS DE VOTACION DE MESA";
 
@@ -110,6 +112,23 @@ public class ReporteMesaService {
 		var filas = mesaFacade.listarResumenDocumentos(procesoId, cantonId, parroquiaId, mesaPermitida);
 		disponibilidad.completar(procesoId, filas);
 		return filas;
+	}
+
+	/**
+	 * Mesas activas «Sin empadronados» del proceso activo en el cantón/parroquia indicados (los
+	 * mismos que cuenta Padrón): no se listan en Documentos por mesa y se informan en un aviso.
+	 * Cero para el Presidente de Mesa, que solo ve su mesa.
+	 */
+	public long contarMesasSinEmpadronados(Integer procesoId, Integer cantonId, Integer parroquiaId) {
+		ProcesoElectoral activo = procesoService.getActivo();
+		if (activo == null || !activo.getId().equals(procesoId) || accesoDocumental.mesaPermitida(procesoId) != null) {
+			return 0;
+		}
+		ec.com.antenasur.dto.FiltroPadronDTO filtro = new ec.com.antenasur.dto.FiltroPadronDTO();
+		filtro.setProcesoId(procesoId);
+		filtro.setCantonId(cantonId);
+		filtro.setParroquiaId(parroquiaId);
+		return gestionPadronFacade.contarMesas(filtro, false);
 	}
 
 	public MesaDocumentosDTO consultarResumenDocumento(Integer procesoId, Integer mesaId, Integer personaId,

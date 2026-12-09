@@ -45,6 +45,20 @@ public class DocumentoFacade extends AbstractFacade<Documentos, Integer> {
                 .setParameter("tipo", tipoId).getResultList();
     }
 
+    /**
+     * Documento del proceso y tipo con ese folio, vigente o de una versión anterior (el folio es
+     * único por mesa y versión). Para identificar un formulario impreso leído por código de barras.
+     */
+    public Documentos buscarPorFolio(String folio, Integer procesoId, Integer tipoId) {
+        if (folio == null || procesoId == null || tipoId == null) return null;
+        List<Documentos> resultado = getEntityManager().createQuery(HQL
+                + " JOIN FETCH d.mesa WHERE d.folio = :folio AND d.proceso.id = :proceso"
+                + " AND d.tipoDocumento.id = :tipo ORDER BY d.id DESC", Documentos.class)
+                .setParameter("folio", folio).setParameter("proceso", procesoId).setParameter("tipo", tipoId)
+                .setMaxResults(1).getResultList();
+        return resultado.isEmpty() ? null : resultado.get(0);
+    }
+
     public Documentos buscarActivoPorMesaProcesoTipo(Integer mesaId, Integer procesoId, Integer tipoId) {
         if (mesaId == null || procesoId == null || tipoId == null) return null;
         List<Documentos> resultado = getEntityManager().createQuery(HQL

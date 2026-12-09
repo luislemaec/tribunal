@@ -56,6 +56,20 @@ public class TotalVotosController implements Serializable {
     @Inject
     private ResumenEscrutinioService resumenEscrutinioService;
 
+    @Inject
+    private ec.com.antenasur.service.tec.RecintoService recintoService;
+
+    @Inject
+    private ec.com.antenasur.service.tec.ProcesoElectoralService procesoElectoralService;
+
+    /**
+     * Recintos, parroquias y cantones con mesas empadronadas en el proceso activo: los filtros solo
+     * ofrecen esas opciones y el KPI de recintos no cuenta recintos sin mesas del proceso.
+     */
+    private final java.util.Set<Integer> recintosProceso = new java.util.HashSet<>();
+    private final java.util.Set<Integer> parroquiasProceso = new java.util.HashSet<>();
+    private final java.util.Set<Integer> cantonesProceso = new java.util.HashSet<>();
+
     @Getter
     private List<Geograp> cantones = Collections.emptyList();
 
@@ -93,8 +107,11 @@ public class TotalVotosController implements Serializable {
     @PostConstruct
     private void init() {
         try {
-            cantones = noNulo(geograpBean.getByFatherId(PROVINCIA_ID));
-            todasParroquias = noNulo(geograpService.obtenerParroquiasDeCantones(cantones));
+            cargarAlcanceProceso();
+            cantones = noNulo(geograpBean.getByFatherId(PROVINCIA_ID)).stream()
+                    .filter(g -> cantonesProceso.contains(g.getId())).toList();
+            todasParroquias = noNulo(geograpService.obtenerParroquiasDeCantones(cantones)).stream()
+                    .filter(g -> parroquiasProceso.contains(g.getId())).toList();
             recalcular();
         } catch (Exception e) {
             log.error("ERROR AL INICIALIZAR ESCRUTINIOS", e);
@@ -138,19 +155,28 @@ public class TotalVotosController implements Serializable {
         try {
             Geograp canton = buscar(cantones, cantonId);
             cantonId = canton != null ? canton.getId() : null;
-            parroquias = canton == null ? todasParroquias : noNulo(geograpBean.getByFatherGeograp(canton));
+            parroquias = canton == null ? todasParroquias : noNulo(geograpBean.getByFatherGeograp(canton)).stream()
+                    .filter(g -> parroquiasProceso.contains(g.getId())).toList();
             Geograp parroquia = buscar(parroquias, parroquiaId);
             parroquiaId = parroquia != null ? parroquia.getId() : null;
             List<Geograp> parroquiasFiltro = parroquia == null ? parroquias : List.of(parroquia);
 
             recintos = parroquiasFiltro.isEmpty() ? Collections.emptyList()
-                    : noNulo(recintoBean.recintosPorParroquias(parroquiasFiltro));
+                    : noNulo(recintoBean.recintosPorParroquias(parroquiasFiltro)).stream()
+                            .filter(r -> recintosProceso.contains(r.getId())).toList();
             Recinto recinto = recintos.stream().filter(r -> Objects.equals(r.getId(), recintoId)).findFirst().orElse(null);
             recintoId = recinto != null ? recinto.getId() : null;
             List<Recinto> recintosFiltro = recinto == null ? recintos : List.of(recinto);
 
             mesas = recintosFiltro.isEmpty() ? Collections.emptyList()
                     : noNulo(mesaBean.mesasPorRecintos(recintosFiltro));
+            // Solo mesas del proceso activo (con empadronados o escrutinio): las «Sin empadronados»
+            // no se ofrecen en el selector.
+            if (!mesas.isEmpty()) {
+                java.util.Set<Integer> delProceso = resumenEscrutinioService
+                        .mesasDelProcesoActivo(mesas.stream().map(Mesa::getId).toList());
+                mesas = mesas.stream().filter(m -> delProceso.contains(m.getId())).toList();
+            }
             Mesa mesa = mesas.stream().filter(m -> Objects.equals(m.getId(), mesaId)).findFirst().orElse(null);
             mesaId = mesa != null ? mesa.getId() : null;
             List<Mesa> mesasFiltro = mesa == null ? mesas : List.of(mesa);
@@ -163,6 +189,19 @@ public class TotalVotosController implements Serializable {
         } catch (Exception e) {
             log.error("ERROR AL CALCULAR EL RESUMEN DE ESCRUTINIOS", e);
             resumen = new ResumenEscrutinioDTO();
+        }
+    }
+
+    /** Una consulta al entrar: recintos con mesas empadronadas en el proceso activo (como Documentos por mesa). */
+    private void cargarAlcanceProceso() {
+        var proceso = procesoElectoralService.getActivo();
+        if (proceso == null || proceso.getId() == null) {
+            return;
+        }
+        for (ec.com.antenasur.dto.RecintoDTO r : recintoService.listarDTOsPorProceso(proceso.getId())) {
+            if (r.getId() != null) recintosProceso.add(r.getId());
+            if (r.getUbicacionId() != null) parroquiasProceso.add(r.getUbicacionId());
+            if (r.getCantonId() != null) cantonesProceso.add(r.getCantonId());
         }
     }
 

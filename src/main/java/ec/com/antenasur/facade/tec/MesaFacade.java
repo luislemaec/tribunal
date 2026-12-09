@@ -48,7 +48,11 @@ public class MesaFacade extends AbstractFacade<Mesa, Integer> {
                 + "LEFT JOIN tec.documentos d ON d.mesa_id = m.mesa_id AND d.proce_id = :proceso AND d.estado = TRUE "
                 + "LEFT JOIN tec.tipo_documentos td ON td.tipdoc_id = d.tipdoc_id "
                 + "LEFT JOIN tec.miembros_jrv j ON j.mesa_id = m.mesa_id AND j.proce_id = :proceso AND j.estado = TRUE "
-                + "WHERE m.estado = TRUE AND r.estado = TRUE");
+                + "WHERE m.estado = TRUE AND r.estado = TRUE"
+                // Solo mesas con empadronados en el proceso: una mesa «Sin empadronados» no tiene
+                // documentos que generar y no cuenta en el avance, los totales ni las alertas
+                // (Documentos por mesa, Dashboard y App). Sin padrón no hay apertura ni escrutinio.
+                + " AND EXISTS (SELECT 1 FROM tec.padron pd WHERE pd.mesa_id = m.mesa_id AND pd.proce_id = :proceso AND pd.estado = TRUE)");
         if (cantonId != null) sql.append(" AND c.gelo_id = :canton");
         if (parroquiaId != null) sql.append(" AND p.gelo_id = :parroquia");
         if (mesaPermitida != null) sql.append(" AND m.mesa_id = :mesa");
@@ -276,7 +280,7 @@ public class MesaFacade extends AbstractFacade<Mesa, Integer> {
         return getEntityManager().createQuery(hql, Mesa.class).getResultList();
     }
 
-    /** Carga solo mesas que contienen información o documentos del proceso. */
+    /** Mesas del recinto con empadronados en el proceso (selector de Documentos por mesa). */
     public List<Mesa> listarPorRecintoYProceso(Integer recintoId, Integer procesoId) {
         if (recintoId == null || procesoId == null) {
             return java.util.Collections.emptyList();
@@ -289,13 +293,7 @@ public class MesaFacade extends AbstractFacade<Mesa, Integer> {
                 + " LEFT JOIN FETCH m.ubicacion mu"
                 + " WHERE r.id = :recintoId AND m.estado = TRUE AND ("
                 + " EXISTS (SELECT p.id FROM Padron p WHERE p.mesa.id = m.id"
-                + " AND p.proceso.id = :procesoId AND p.estado = TRUE)"
-                + " OR EXISTS (SELECT ec.id FROM EscrutinioCabecera ec WHERE ec.mesa.id = m.id"
-                + " AND ec.proceso.id = :procesoId AND ec.estado = TRUE)"
-                + " OR EXISTS (SELECT j.id FROM MiembroJRV j WHERE j.mesa.id = m.id"
-                + " AND j.proceso.id = :procesoId AND j.estado = TRUE)"
-                + " OR EXISTS (SELECT d.id FROM Documentos d WHERE d.mesa.id = m.id"
-                + " AND d.proceso.id = :procesoId AND d.estado = TRUE))"
+                + " AND p.proceso.id = :procesoId AND p.estado = TRUE))"
                 + " ORDER BY m.nombre, m.id";
         TypedQuery<Mesa> query = getEntityManager().createQuery(hql, Mesa.class);
         query.setParameter("recintoId", recintoId);

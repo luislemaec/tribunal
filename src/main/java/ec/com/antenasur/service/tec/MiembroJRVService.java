@@ -491,6 +491,10 @@ public class MiembroJRVService extends AbstractService<MiembroJRV, Integer, Miem
     }
 
     private void validarJuntaCompleta(Integer mesa, Integer proceso) {
+        // Una mesa sin empadronados no puede registrar su junta, aunque conserve miembros designados.
+        if (padronFacade.contarIglesiasPorMesas(proceso, List.of(mesa)).getOrDefault(mesa, 0L) == 0) {
+            throw new NegocioException(Constantes.getMensaje("mjrv.mesas.sin.iglesias"));
+        }
         EstadoJuntaDTO estado = consultarEstadoJunta(mesa, proceso);
         if (!estado.isCompleta()) throw new NegocioException(Constantes.getMensaje("mjrv.validacion.conformacion")
                 + (estado.getCargosFaltantes().isEmpty() ? "" : " " + Constantes.getMensaje(

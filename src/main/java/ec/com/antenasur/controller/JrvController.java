@@ -494,7 +494,8 @@ public class JrvController implements Serializable {
 	}
 
 	public boolean isPuedeCompletarJunta() {
-		return isMesaSeleccionadaValida() && isJuntaCompleta() && !juntaRegistradaComoCompletada;
+		return isMesaSeleccionadaValida() && isJuntaCompleta() && !juntaRegistradaComoCompletada
+				&& getTotalIglesiasAsignadas() > 0;
 	}
 
 	public int getTotalIglesiasAsignadas() {
@@ -517,6 +518,9 @@ public class JrvController implements Serializable {
 	private String estadoJuntaActual() {
 		if (juntaRegistradaComoCompletada) {
 			return ESTADO_COMPLETADO;
+		}
+		if (getTotalMiembrosDesignados() > 0 && getTotalIglesiasAsignadas() == 0) {
+			return ESTADO_SIN_PADRON;
 		}
 		if (isJuntaCompleta()) {
 			return ESTADO_LISTA;
@@ -750,8 +754,13 @@ public class JrvController implements Serializable {
 		avanceTotalMesas = avanceCompletadas = avanceListas = avanceParciales = avancePendientes = 0;
 		if (mesasDisponibles != null) {
 			for (MesaDTO mesa : mesasDisponibles) {
+				String estado = estadoJrv(mesa);
+				// Una mesa sin empadronados (solo visible por tener miembros designados) no es una
+				// junta por conformar: no cuenta en el avance.
+				if (ESTADO_SIN_PADRON.equals(estado))
+					continue;
 				avanceTotalMesas++;
-				switch (estadoJrv(mesa)) {
+				switch (estado) {
 				case ESTADO_COMPLETADO -> avanceCompletadas++;
 				case ESTADO_LISTA -> avanceListas++;
 				case ESTADO_PARCIAL -> avanceParciales++;
@@ -778,6 +787,8 @@ public class JrvController implements Serializable {
 	public static final String ESTADO_LISTA = "LISTA";
 	public static final String ESTADO_COMPLETADO = "COMPLETADO";
 	public static final String ESTADO_TODOS = "TODOS";
+	/** Mesa sin empadronados en el proceso que conserva miembros designados: solo admite retirarlos. */
+	public static final String ESTADO_SIN_PADRON = "SIN_PADRON";
 
 	@Getter
 	@Setter
@@ -797,6 +808,9 @@ public class JrvController implements Serializable {
 		ec.com.antenasur.dto.ResumenMesaJrvDTO resumen = mesa == null ? null : resumenMesas.get(mesa.getId());
 		if (resumen == null || resumen.getMiembrosAsignados() == 0) {
 			return ESTADO_PENDIENTE;
+		}
+		if (resumen.isSinIglesias()) {
+			return ESTADO_SIN_PADRON;
 		}
 		if (resumen.isCompleta()) {
 			return mesa.getResponsable() != null && !mesa.getResponsable().isBlank() ? ESTADO_COMPLETADO : ESTADO_LISTA;
@@ -824,6 +838,7 @@ public class JrvController implements Serializable {
 		case ESTADO_COMPLETADO -> "mjrv.mesas.estado.completado";
 		case ESTADO_LISTA -> "mjrv.estado.lista.completar";
 		case ESTADO_PARCIAL -> "mjrv.mesas.estado.parcial";
+		case ESTADO_SIN_PADRON -> "mjrv.mesas.estado.sinPadron";
 		default -> "mjrv.mesas.estado.pendiente";
 		};
 	}
@@ -833,6 +848,7 @@ public class JrvController implements Serializable {
 		case ESTADO_COMPLETADO -> "success";
 		case ESTADO_LISTA -> "info";
 		case ESTADO_PARCIAL -> "warning";
+		case ESTADO_SIN_PADRON -> "danger";
 		default -> "secondary";
 		};
 	}
@@ -842,6 +858,7 @@ public class JrvController implements Serializable {
 		case ESTADO_COMPLETADO -> "pi pi-check";
 		case ESTADO_LISTA -> "pi pi-flag";
 		case ESTADO_PARCIAL -> "pi pi-clock";
+		case ESTADO_SIN_PADRON -> "pi pi-exclamation-triangle";
 		default -> "pi pi-user-minus";
 		};
 	}
