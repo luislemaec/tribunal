@@ -209,11 +209,12 @@ public class EscrutinioService extends AbstractService<Escrutinio, Integer, Escr
             }
         }
         cabecera.setFechaInicioConteo(cabecera.getFechaInicioConteo() != null ? cabecera.getFechaInicioConteo() : new Date());
-        int diferencia = actualizarTotalesCabecera(cabecera, actaItems,
+        actualizarTotalesCabecera(cabecera, actaItems,
                 totalSufragantes != null ? totalSufragantes : cabecera.getTotalSufragantes());
-        // Conteo registrado = cuadre de papeletas en cero (ver actualizarTotalesCabecera).
-        cabecera.setEstadoEscrutinio(diferencia == 0
-                ? EstadoEscrutinio.CONTEO_REGISTRADO : EstadoEscrutinio.EN_CONTEO);
+        // El conteo guardado avanza al acta física aunque las papeletas no cuadren: el kit es un
+        // sobre físico y el sistema no sabe cuántas trae. La diferencia queda en la observación
+        // del conteo y la justifica el Tribunal al validar (validarResultadosFinalesDTO).
+        cabecera.setEstadoEscrutinio(EstadoEscrutinio.CONTEO_REGISTRADO);
         return escrutinioCabeceraFacade.edit(cabecera);
     }
 
@@ -518,6 +519,12 @@ public class EscrutinioService extends AbstractService<Escrutinio, Integer, Escr
             throw new NegocioException(ec.com.antenasur.util.Constantes.getMensaje("reportesMesa.regla.resultados"));
         if (!comprobacion.isCuadrada())
             throw new NegocioException(ec.com.antenasur.util.Constantes.getMensaje("reportesMesa.regla.cuadre"));
+        // Papeletas que no cuadran con el padrón: el Tribunal valida con su justificación.
+        int sufragantesMesa = cabecera.getTotalSufragantes() != null ? cabecera.getTotalSufragantes() : 0;
+        int diferenciaCuadre = calcularCuadrePapeletas(sufragantesMesa, Math.toIntExact(comprobacion.getTotal()),
+                Math.toIntExact(comprobacion.getPapeletasRestantes()));
+        String justificacion = cuadreJustificado(cabecera.getObservacionConteo(), diferenciaCuadre) ? null
+                : textoJustificacion(diferenciaCuadre, revision.getMotivoCuadre(), revision.getDetalleCuadre(), usuario);
         // Todas las validaciones preceden a la primera mutacion de entidades administradas.
         for (EscrutinioDTO dto : items) {
             var item = porId.get(dto.getId());
@@ -528,6 +535,12 @@ public class EscrutinioService extends AbstractService<Escrutinio, Integer, Escr
         cabecera.setTotalVotosBlancos(Math.toIntExact(comprobacion.getBlancos()));
         cabecera.setTotalVotosNulos(Math.toIntExact(comprobacion.getNulos()));
         cabecera.setTotalVotosRegistrados(Math.toIntExact(comprobacion.getTotal()));
+        if (diferenciaCuadre == 0) {
+            cabecera.setObservacionConteo("");
+        } else if (justificacion != null) {
+            cabecera.setObservacionConteo(justificacion);
+            registrarJustificacionCuadre(mesa, diferenciaCuadre, revision, revision.getIpRevisor());
+        }
         cabecera.setUsuarioActualiza(usuario);
         escrutinioCabeceraFacade.edit(cabecera);
         mesa.setEstadoTarea(EstadoTarea.COMPLETADO);
@@ -550,6 +563,12 @@ public class EscrutinioService extends AbstractService<Escrutinio, Integer, Escr
      * vigente, todas las categorías, listas, blancos y nulos presentes y sin vacíos).
      */
     public EscrutinioCabeceraDTO validarDatosRegistradosDTO(Integer documentoId, Integer mesaId, Integer procesoId) {
+        return validarDatosRegistradosDTO(documentoId, mesaId, procesoId, null, null, null);
+    }
+
+    /** Igual, con la justificación del Tribunal si las papeletas no cuadran con el padrón. */
+    public EscrutinioCabeceraDTO validarDatosRegistradosDTO(Integer documentoId, Integer mesaId, Integer procesoId,
+            String motivoCuadre, String detalleCuadre, String ip) {
         if (mesaId == null || procesoId == null) {
             throw new NegocioException(ec.com.antenasur.util.Constantes.getMensaje("reportesMesa.error.seleccion"));
         }
@@ -569,6 +588,9 @@ public class EscrutinioService extends AbstractService<Escrutinio, Integer, Escr
         revision.setValidosDeclarados(Math.toIntExact(revision.getValidos()));
         revision.setTotalDeclarado(Math.toIntExact(revision.getTotal()));
         revision.setRevisada(true);
+        revision.setMotivoCuadre(motivoCuadre);
+        revision.setDetalleCuadre(detalleCuadre);
+        revision.setIpRevisor(ip);
         return validarResultadosFinalesDTO(documentoId, mesaId, procesoId, revision);
     }
 
@@ -746,6 +768,84 @@ public class EscrutinioService extends AbstractService<Escrutinio, Integer, Escr
         return sufragantes - votosEmitidos - papeletasNoUtilizadas;
     }
 
+    /** Observación automática del cuadre: vacía si cuadra. */
+    public static String observacionCuadre(int diferencia) {
+        return diferencia == 0 ? "" : Math.abs(diferencia)
+                + (diferencia > 0 ? " PAPELETAS SIN JUSTIFICAR" : " PAPELETAS EXCEDENTES");
+    }
+
+    private static final String FALTANTES_JUSTIFICADAS = " PAPELETAS FALTANTES JUSTIFICADAS.";
+    private static final String EXCEDENTES_JUSTIFICADAS = " PAPELETAS EXCEDENTES JUSTIFICADAS.";
+
+    /**
+     * La observación del conteo trae la justificación del Tribunal para exactamente esta
+     * diferencia: «N PAPELETAS FALTANTES JUSTIFICADAS.» o «N PAPELETAS EXCEDENTES JUSTIFICADAS.».
+     */
+    public static boolean cuadreJustificado(String observacionConteo, int diferencia) {
+        if (diferencia == 0 || observacionConteo == null)
+            return false;
+        return observacionConteo.startsWith(Math.abs(diferencia)
+                + (diferencia > 0 ? FALTANTES_JUSTIFICADAS : EXCEDENTES_JUSTIFICADAS));
+    }
+
+    /** Motivos con los que el Tribunal justifica el cuadre al validar; «Otro» exige detalle. */
+    public static List<String> motivosCuadre() {
+        return List.of(ec.com.antenasur.util.Constantes.getMensaje("actaE.cuadre.motivo.kitMas"),
+                ec.com.antenasur.util.Constantes.getMensaje("actaE.cuadre.motivo.kitMenos"),
+                ec.com.antenasur.util.Constantes.getMensaje("actaE.cuadre.motivo.danadas"),
+                ec.com.antenasur.util.Constantes.getMensaje("actaE.cuadre.motivo.llevadas"),
+                ec.com.antenasur.util.Constantes.getMensaje("actaE.cuadre.motivo.extraviadas"),
+                MOTIVO_CUADRE_OTRO);
+    }
+
+    /** Motivo que exige detalle (mismo texto que la opción de la vista). */
+    public static final String MOTIVO_CUADRE_OTRO = "Otro";
+
+    /** Acción de bitácora (CatalogoActividades: "Justificó cuadre de papeletas"). */
+    static final String ACTIVIDAD_JUSTIFICA_PAPELETAS = "JUSTIFICA_CUADRE_PAPELETAS";
+
+    /**
+     * Texto de la observación con la justificación del Tribunal; valida motivo (y detalle para
+     * «Otro») antes de cualquier escritura. null si cuadra.
+     */
+    private static String textoJustificacion(int diferencia, String motivo, String detalle, String usuario) {
+        if (diferencia == 0)
+            return null;
+        String motivoLimpio = limpiarTexto(motivo, 80);
+        String detalleLimpio = limpiarTexto(detalle, 300);
+        if (motivoLimpio.isEmpty()) {
+            throw new NegocioException(ec.com.antenasur.util.Constantes.getMensaje("actaE.cuadre.motivo.requerido",
+                    String.valueOf(Math.abs(diferencia)), diferencia > 0 ? "faltan" : "sobran"));
+        }
+        if (MOTIVO_CUADRE_OTRO.equalsIgnoreCase(motivoLimpio) && detalleLimpio.isEmpty()) {
+            throw new NegocioException(ec.com.antenasur.util.Constantes.getMensaje("actaE.cuadre.detalle.requerido"));
+        }
+        String texto = Math.abs(diferencia) + (diferencia > 0 ? FALTANTES_JUSTIFICADAS : EXCEDENTES_JUSTIFICADAS)
+                + " Motivo: " + motivoLimpio + (detalleLimpio.isEmpty() ? "" : "; Detalle: " + detalleLimpio)
+                + "; Validó: " + usuario;
+        return texto.length() > 1000 ? texto.substring(0, 1000) : texto;
+    }
+
+    private void registrarJustificacionCuadre(Mesa mesa, int diferencia,
+            ec.com.antenasur.dto.RevisionActaFinalDTO revision, String ip) {
+        String recinto = mesa != null && mesa.getRecinto() != null ? mesa.getRecinto().getNombre() : "";
+        String prefijo = ACTIVIDAD_JUSTIFICA_PAPELETAS + " | MÓDULO: ESCRUTINIO; RESULTADO: EXITOSO; DETALLE: Mesa: "
+                + (mesa != null ? mesa.getNombre() : "") + "; Recinto: " + recinto + "; Diferencia: "
+                + (diferencia > 0 ? "faltan " : "sobran ") + Math.abs(diferencia) + "; Motivo: ";
+        String motivo = limpiarTexto(revision.getMotivoCuadre(), 80);
+        String detalle = limpiarTexto(revision.getDetalleCuadre(), 300);
+        String texto = motivo + (detalle.isEmpty() ? "" : " - " + detalle);
+        int disponible = Math.max(0, 255 - prefijo.length());
+        ec.com.antenasur.model.tec.Proceso actividad = new ec.com.antenasur.model.tec.Proceso(ip == null ? "" : ip);
+        actividad.setActividad(prefijo + texto.substring(0, Math.min(texto.length(), disponible)));
+        procesoService.create(actividad);
+    }
+
+    private static String limpiarTexto(String texto, int maximo) {
+        String limpio = texto == null ? "" : texto.trim().replaceAll("[\\r\\n\\t]+", " ");
+        return limpio.length() > maximo ? limpio.substring(0, maximo) : limpio;
+    }
+
     /** Cuadre de papeletas de una mesa ya registrada (lo usa el dashboard del presidente). */
     public int calcularCuadrePapeletasMesa(Integer mesaId, Integer procesoId, int sufragantes) {
         int votosEmitidos = 0;
@@ -794,8 +894,11 @@ public class EscrutinioService extends AbstractService<Escrutinio, Integer, Escr
         cabecera.setTotalVotosNulos(nulos);
         cabecera.setTotalVotosValidos(total - blancos - nulos);
         int diferencia = calcularCuadrePapeletas(cabecera.getTotalSufragantes(), total, papeletas);
-        cabecera.setObservacionConteo(diferencia == 0 ? "" : Math.abs(diferencia)
-                + (diferencia > 0 ? " PAPELETAS SIN JUSTIFICAR" : " PAPELETAS EXCEDENTES"));
+        // Una justificación registrada se conserva mientras la diferencia sea la misma; si el
+        // conteo cambia, vuelve la observación automática y hay que justificar de nuevo.
+        if (!cuadreJustificado(cabecera.getObservacionConteo(), diferencia)) {
+            cabecera.setObservacionConteo(observacionCuadre(diferencia));
+        }
         return diferencia;
     }
 

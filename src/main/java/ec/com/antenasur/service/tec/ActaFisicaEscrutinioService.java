@@ -254,8 +254,18 @@ public class ActaFisicaEscrutinioService {
     // el Administrador conserva la consulta (obtenerVigente, obtenerVigentesPorMesas).
     @jakarta.annotation.security.RolesAllowed({"SITEC-Tribunal"})
     public void validarDatosRegistrados(Integer documentoId, Integer mesaId, Integer procesoId) {
+        validarDatosRegistrados(documentoId, mesaId, procesoId, null, null, null);
+    }
+
+    /**
+     * Igual, con la justificación del Tribunal cuando las papeletas no cuadran con el padrón
+     * (EscrutinioService.motivosCuadre); sin ella, una mesa con diferencia no se valida.
+     */
+    @jakarta.annotation.security.RolesAllowed({"SITEC-Tribunal"})
+    public void validarDatosRegistrados(Integer documentoId, Integer mesaId, Integer procesoId,
+            String motivoCuadre, String detalleCuadre, String ip) {
         try {
-            escrutinioService.validarDatosRegistradosDTO(documentoId, mesaId, procesoId);
+            escrutinioService.validarDatosRegistradosDTO(documentoId, mesaId, procesoId, motivoCuadre, detalleCuadre, ip);
         } catch (RuntimeException e) {
             sessionContext.setRollbackOnly();
             throw e;

@@ -13,6 +13,15 @@ public class RevisionActaFinalDTO implements Serializable {
 	private Integer validosDeclarados;
 	private Integer totalDeclarado;
 	private boolean revisada;
+	/**
+	 * Justificación del Tribunal cuando las papeletas no cuadran con el padrón (kit con más
+	 * papeletas, dañadas o mojadas, llevadas por electores…). Se exige al validar si la mesa tiene
+	 * diferencia sin justificar; queda en la observación del conteo y en la bitácora.
+	 */
+	private String motivoCuadre;
+	private String detalleCuadre;
+	/** IP del revisor, para la bitácora de la justificación. */
+	private String ipRevisor;
 
 	public long getValidos() {
 		return sumar("LISTA");

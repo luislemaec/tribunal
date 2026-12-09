@@ -963,13 +963,15 @@ public class ActaEController implements Serializable {
                     mesaSeleccionado.getId(), procesoId, listaCamposActaE, totalSufragantesAsignados);
             procesoBean.okActivityRegister("GUARDA BORRADOR ACTA MESA " + mesaSeleccionado.getNombre(),
                     mesaSeleccionado.getId().toString());
-            if (escrutinioCabecera != null && escrutinioCabecera.getObservacionConteo() != null
-                    && !escrutinioCabecera.getObservacionConteo().isBlank()) {
-                JsfUtil.addWarningMessage("Conteo guardado con observacion: " + escrutinioCabecera.getObservacionConteo());
+            cargaDatosMesaSeleccionada();
+            // Si las papeletas no cuadran, el conteo avanza igual: el presidente no registra nada y
+            // el Tribunal justifica la diferencia al validar el acta.
+            if (getDiferenciaConteo() != 0) {
+                JsfUtil.addWarningMessage(Constantes.getMensaje("actaE.cuadre.guardado.diferencia",
+                        String.valueOf(Math.abs(getDiferenciaConteo()))));
             } else {
                 JsfUtil.addSuccessMessageFromBundle("actaE.mensaje.borrador.ok");
             }
-            cargaDatosMesaSeleccionada();
         } catch (NegocioException e) {
             JsfUtil.addErrorMessage(e.getMessage());
         } catch (Exception e) {
@@ -1449,6 +1451,47 @@ public class ActaEController implements Serializable {
     @lombok.Setter
     private String motivoAnulacionApertura;
 
+    /**
+     * Justificación del Tribunal cuando las papeletas no cuadran con el padrón (kit con más
+     * papeletas, dañadas o mojadas…). El presidente no registra nada: avanza y cierra; el
+     * Tribunal la envía al validar (EscrutinioService.validarResultadosFinalesDTO).
+     */
+    @lombok.Getter
+    @lombok.Setter
+    private String motivoPapeletas;
+
+    @lombok.Getter
+    @lombok.Setter
+    private String detallePapeletas;
+
+    public List<String> getMotivosCuadre() {
+        return EscrutinioService.motivosCuadre();
+    }
+
+    /** Diferencia de lo que se va a validar: la transcripción en modo revisión; si no, lo registrado. */
+    public int getDiferenciaCuadreRevision() {
+        if (isModoRevisionActa() && revisionActa != null) {
+            return EscrutinioService.calcularCuadrePapeletas(
+                    totalSufragantesAsignados != null ? totalSufragantesAsignados : 0,
+                    Math.toIntExact(revisionActa.getTotal()), Math.toIntExact(revisionActa.getPapeletasRestantes()));
+        }
+        return getDiferenciaConteo();
+    }
+
+    /** El Tribunal debe justificar la diferencia de papeletas al validar esta acta. */
+    public boolean isCuadrePorJustificarTribunal() {
+        int diferencia = getDiferenciaCuadreRevision();
+        return isPuedeRevisarActaFisica() && escrutinioCabecera != null && diferencia != 0
+                && !EscrutinioService.cuadreJustificado(escrutinioCabecera.getObservacionConteo(), diferencia);
+    }
+
+    /** Justificación ya registrada por el Tribunal para la diferencia actual (texto completo). */
+    public String getJustificacionPapeletas() {
+        return escrutinioCabecera != null
+                && EscrutinioService.cuadreJustificado(escrutinioCabecera.getObservacionConteo(), getDiferenciaConteo())
+                ? escrutinioCabecera.getObservacionConteo() : null;
+    }
+
     private void cargarHorarioEscrutinio() {
         motivoHorarioEscrutinio = null;
         aperturaAnticipada = false;
@@ -1879,6 +1922,7 @@ public class ActaEController implements Serializable {
             fila.setVotosValidos(valorEntero(cabecera.getTotalVotosValidos()));
             fila.setVotosBlancos(valorEntero(cabecera.getTotalVotosBlancos()));
             fila.setVotosNulos(valorEntero(cabecera.getTotalVotosNulos()));
+            fila.setObservacionConteo(cabecera.getObservacionConteo());
         } else {
             fila.setEstadoEscrutinio(EstadoEscrutinio.PENDIENTE);
             Long total = sufragantes.get(mesa.getId());
@@ -2376,7 +2420,12 @@ public class ActaEController implements Serializable {
                 return;
             }
             Integer procesoId = procesoActivo.getId();
+            revisionActa.setMotivoCuadre(motivoPapeletas);
+            revisionActa.setDetalleCuadre(detallePapeletas);
+            revisionActa.setIpRevisor(JsfUtil.getIPAddress());
             actaFisicaEscrutinioService.validarActaFinal(actaFisica.getId(), mesaSeleccionado.getId(), procesoId, revisionActa);
+            motivoPapeletas = null;
+            detallePapeletas = null;
             auditarRevisionActa("VALIDA ACTA FISICA", null);
             cancelarRevisionActa();
             recargarTrasRevision();
@@ -2405,7 +2454,9 @@ public class ActaEController implements Serializable {
                 return;
             }
             actaFisicaEscrutinioService.validarDatosRegistrados(actaFisica.getId(), mesaSeleccionado.getId(),
-                    procesoActivo.getId());
+                    procesoActivo.getId(), motivoPapeletas, detallePapeletas, JsfUtil.getIPAddress());
+            motivoPapeletas = null;
+            detallePapeletas = null;
             auditarRevisionActa("VALIDA ACTA FISICA SIN CAMBIOS", null);
             recargarTrasRevision();
             JsfUtil.addSuccessMessage(Constantes.getMensaje("reportesMesa.actaFisica.validada"));

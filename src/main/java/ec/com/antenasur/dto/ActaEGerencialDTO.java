@@ -15,6 +15,7 @@ import lombok.NoArgsConstructor;
 public class ActaEGerencialDTO implements Serializable {
 
     private static final long serialVersionUID = 1L;
+    private static final java.util.regex.Pattern CANTIDAD_PAPELETAS = java.util.regex.Pattern.compile("^(\\d+) PAPELETAS");
 
     private Integer mesaId;
     private String provincia;
@@ -38,11 +39,53 @@ public class ActaEGerencialDTO implements Serializable {
     private Documentos documentoActa;
     /** Estado de revisión del acta física vigente; null si la mesa no tiene acta física. */
     private String actaFisicaEstado;
+    /** Observación del cuadre de papeletas (EscrutinioService): automática o con su justificación. */
+    private String observacionConteo;
 
     public ProgresoEscrutinioDTO getProgreso() {
         return ProgresoEscrutinioDTO.determinar(estadoEscrutinio, fechaApertura != null, actaFisicaEstado);
     }
 
+
+    /**
+     * Etiqueta corta del cuadre para el listado: «−2 papeletas» si faltan, «+3 papeletas» si
+     * sobran; null si cuadra. Se lee de la observación que guarda EscrutinioService.
+     */
+    public String getEtiquetaPapeletas() {
+        int cantidad = cantidadPapeletas();
+        if (cantidad == 0)
+            return null;
+        return (esSobrante() ? "+" : "−") + cantidad + (cantidad == 1 ? " papeleta" : " papeletas");
+    }
+
+    /**
+     * Justificada o autorizada: info; más votos que sufragantes del padrón sin autorizar: danger;
+     * diferencia de papeletas restantes sin motivo: warning.
+     */
+    public String getPapeletasSeverity() {
+        if (isPapeletasJustificadas())
+            return "info";
+        int votos = votosRegistrados != null ? votosRegistrados : 0;
+        int sufragantes = sufragantesAsignados != null ? sufragantesAsignados : 0;
+        return votos > sufragantes ? "danger" : "warning";
+    }
+
+    public boolean isPapeletasJustificadas() {
+        return observacionConteo != null && (observacionConteo.contains("FALTANTES JUSTIFICADAS")
+                || observacionConteo.contains("EXCEDENTES JUSTIFICADAS")
+                || observacionConteo.contains("EXCEDENTES AUTORIZADAS"));
+    }
+
+    private boolean esSobrante() {
+        return observacionConteo != null && observacionConteo.contains("EXCEDENTES");
+    }
+
+    private int cantidadPapeletas() {
+        if (observacionConteo == null)
+            return 0;
+        var m = CANTIDAD_PAPELETAS.matcher(observacionConteo.trim());
+        return m.find() ? Integer.parseInt(m.group(1)) : 0;
+    }
 
     public boolean isTieneActaFisica() {
         return actaFisicaEstado != null;

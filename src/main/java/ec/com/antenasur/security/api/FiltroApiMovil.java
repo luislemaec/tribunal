@@ -43,10 +43,12 @@ public class FiltroApiMovil implements Filter {
     static final String PREFIJO = "/api/v1";
     /**
      * Sin token: login y refresh (con su propio límite) y la consulta pública de lugar de votación
-     * (desafío anti-robot, límites por IP y global en ConsultaLugarVotacionService).
+     * (desafío anti-robot, límites por IP y global en ConsultaLugarVotacionService), y la versión
+     * mínima de la App (solo un número configurado; la App la consulta antes de iniciar sesión).
      */
     static final Set<String> RUTAS_PUBLICAS = Set.of(PREFIJO + "/auth/login", PREFIJO + "/auth/refresh",
-            PREFIJO + "/publico/lugar-votacion", PREFIJO + "/publico/lugar-votacion/desafio");
+            PREFIJO + "/publico/lugar-votacion", PREFIJO + "/publico/lugar-votacion/desafio",
+            PREFIJO + "/publico/app/version");
     static final Set<String> RUTAS_CAMBIO_CLAVE = Set.of(PREFIJO + "/auth/cambiar-clave", PREFIJO + "/auth/yo",
             PREFIJO + "/auth/logout");
 

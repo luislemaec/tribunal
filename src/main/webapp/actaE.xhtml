@@ -237,6 +237,12 @@
                                 <p:tooltip for="@parent" position="top"
                                            value="#{msg[item.progreso.detalleClave]} · #{msg['actaE.tabla.estado']}: #{item.estadoEscrutinio}"/>
                             </h:panelGroup>
+                            <!-- Cuadre de papeletas: −N faltan, +N sobran; el motivo, al pasar el mouse. -->
+                            <h:panelGroup layout="block" styleClass="mt-1" rendered="#{not empty item.etiquetaPapeletas}">
+                                <p:tag value="#{item.etiquetaPapeletas}" severity="#{item.papeletasSeverity}"
+                                       icon="#{item.papeletasJustificadas ? 'pi pi-check' : 'pi pi-exclamation-triangle'}"/>
+                                <p:tooltip for="@previous" position="top" value="#{item.observacionConteo}"/>
+                            </h:panelGroup>
                         </p:column>
                         <!-- Cantón y parroquia en una sola columna compacta. -->
                         <p:column headerText="#{msg['actaE.tabla.ubicacion']}" sortBy="#{item.canton}"
@@ -513,6 +519,12 @@
                                     </p:inputNumber>
                                 </p:column>
                             </p:dataTable>
+
+                            <!-- Justificación del cuadre registrada por el Tribunal al validar (solo lectura). -->
+                            <h:panelGroup layout="block" styleClass="text-sm text-700 mt-2"
+                                          rendered="#{not empty actaEController.justificacionPapeletas}">
+                                <i class="pi pi-check-circle text-green-600 mr-1"/>#{actaEController.justificacionPapeletas}
+                            </h:panelGroup>
 
                             <h:panelGroup layout="block" styleClass="flex justify-content-end flex-wrap gap-2 mt-3"
                                           rendered="#{actaEController.puedeOperarMesaSeleccionada}">
@@ -862,6 +874,26 @@
                                         <!-- Pendiente. Camino habitual: si el acta coincide, solo se
                                              confirma el cotejo y se guarda, sin digitar. Si no
                                              coincide: corregir transcribiendo o devolver. -->
+                                        <!-- Papeletas que no cuadran con el padrón: el presidente avanzó sin registrar nada;
+                                             el Tribunal valida con la justificación (bitácora JUSTIFICA_CUADRE_PAPELETAS). -->
+                                        <h:panelGroup id="pnlCuadreTribunal" layout="block" styleClass="ui-fluid mb-3">
+                                            <h:panelGroup layout="block"
+                                                          rendered="#{actaEController.cuadrePorJustificarTribunal and empty actaEController.accionRevisionActa}">
+                                                <p:staticMessage severity="warn" styleClass="w-full"
+                                                                 summary="#{msg['actaE.cuadre.tribunal.titulo']}"
+                                                                 detail="#{actaEController.diferenciaCuadreRevision gt 0 ? msg['actaE.cuadre.tribunal.faltan'] : msg['actaE.cuadre.tribunal.sobran']} #{actaEController.diferenciaCuadreRevision lt 0 ? -actaEController.diferenciaCuadreRevision : actaEController.diferenciaCuadreRevision} · #{actaEController.escrutinioCabecera.observacionConteo}"/>
+                                                <p:outputLabel for="motivoCuadreTribunal" value="#{msg['actaE.papeletas.motivo']}" styleClass="mt-2"/>
+                                                <p:selectOneMenu id="motivoCuadreTribunal" value="#{actaEController.motivoPapeletas}">
+                                                    <f:selectItem itemLabel="#{msg['actaE.papeletas.motivo.seleccione']}" itemValue="#{null}" noSelectionOption="true"/>
+                                                    <f:selectItems value="#{actaEController.motivosCuadre}"/>
+                                                </p:selectOneMenu>
+                                                <p:outputLabel for="detalleCuadreTribunal" value="#{msg['actaE.papeletas.detalle']}" styleClass="mt-2"/>
+                                                <p:inputTextarea id="detalleCuadreTribunal" value="#{actaEController.detallePapeletas}"
+                                                                 rows="2" maxlength="300" autoResize="false"/>
+                                                <small class="tec-meta">#{msg['actaE.cuadre.detalle.ayuda']}</small>
+                                            </h:panelGroup>
+                                        </h:panelGroup>
+
                                         <h:panelGroup id="pnlCotejoActa" layout="block"
                                                       rendered="#{actaEController.puedeRevisarActaFisica and not actaEController.modoRevisionActa and empty actaEController.accionRevisionActa}">
                                             <p:selectBooleanCheckbox value="#{actaEController.cotejoConfirmado}"
@@ -874,7 +906,7 @@
                                                                  styleClass="tec-btn ui-button-success"
                                                                  disabled="#{not actaEController.actaFisicaEnVisor or not actaEController.cotejoConfirmado}"
                                                                  actionListener="#{actaEController.marcarDatosOficiales}"
-                                                                 process="@this"
+                                                                 process="@this pnlCuadreTribunal"
                                                                  update=":frmActaE:tabActaE:pnlActaFisica :frmGlobal:growlGlobal">
                                                     <p:confirm header="#{msg['reportesMesa.actaFisica.confirmar.titulo']}"
                                                                message="#{msg['actaE.oficial.confirmar.marcar']}"
@@ -916,7 +948,7 @@
                                                                  styleClass="tec-btn ui-button-success"
                                                                  disabled="#{not actaEController.revisionActa.cuadrada or not actaEController.revisionActa.revisada}"
                                                                  actionListener="#{actaEController.validarActaFisica}"
-                                                                 process="@this pnlTranscripcionActa"
+                                                                 process="@this pnlTranscripcionActa pnlCuadreTribunal"
                                                                  update=":frmActaE:tabActaE:pnlActaFisica :frmGlobal:growlGlobal">
                                                     <p:confirm header="#{msg['reportesMesa.actaFisica.confirmar.titulo']}"
                                                                message="#{msg['actaE.oficial.confirmar.validar']}"

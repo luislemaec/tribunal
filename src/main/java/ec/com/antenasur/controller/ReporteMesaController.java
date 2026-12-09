@@ -594,6 +594,11 @@ public class ReporteMesaController implements Serializable {
 					procesoId, recinto, mesa, personaId(), presidenteRestringido);
 			ReporteMesaDTO datos = reporteMesaService.consultar(procesoId, recinto, mesa, personaId(),
 					presidenteRestringido);
+			// Sufragantes y observación del conteo: diferencia de papeletas que el Tribunal justifica al validar.
+			sufragantesActaFinal = datos != null && datos.getCabecera() != null
+					&& datos.getCabecera().getTotalSufragantes() != null ? datos.getCabecera().getTotalSufragantes() : 0;
+			observacionConteoActaFinal = datos != null && datos.getCabecera() != null
+					? datos.getCabecera().getObservacionConteo() : null;
 			// Mismo orden que el acta impresa (listas, nulos, blancos, papeletas), como el conteo de Acta E.
 			resultadosActaFinal = datos != null && datos.getEscrutinios() != null
 					? ec.com.antenasur.dto.RevisionActaFinalDTO.ordenarComoActa(datos.getEscrutinios())
@@ -675,11 +680,33 @@ public class ReporteMesaController implements Serializable {
 		return revisionActaFinal.isCuadrada();
 	}
 
+	/** Sufragantes del padrón y observación del conteo de la mesa del acta en revisión. */
+	private int sufragantesActaFinal;
+	@Getter
+	private String observacionConteoActaFinal;
+
+	/** Sufragantes − votos emitidos − papeletas restantes de lo que se va a validar. */
+	public int getDiferenciaPapeletasActaFinal() {
+		return ec.com.antenasur.service.tec.EscrutinioService.calcularCuadrePapeletas(sufragantesActaFinal,
+				Math.toIntExact(revisionActaFinal.getTotal()), Math.toIntExact(revisionActaFinal.getPapeletasRestantes()));
+	}
+
+	/** Papeletas que no cuadran con el padrón y aún sin justificación: el Tribunal la registra al validar. */
+	public boolean isCuadreActaFinalPorJustificar() {
+		int diferencia = getDiferenciaPapeletasActaFinal();
+		return diferencia != 0 && !ec.com.antenasur.service.tec.EscrutinioService.cuadreJustificado(observacionConteoActaFinal, diferencia);
+	}
+
+	public java.util.List<String> getMotivosCuadre() {
+		return ec.com.antenasur.service.tec.EscrutinioService.motivosCuadre();
+	}
+
 	public void guardarActaFinal() {
 		try {
 			if (!isPuedeValidarActaFinal() || actaFisicaVisualizada == null || mesaActaFinalId == null) {
 				throw new NegocioException(Constantes.getMensaje("reportesMesa.actaFisica.error.validar"));
 			}
+			revisionActaFinal.setIpRevisor(JsfUtil.getIPAddress());
 			actaFisicaEscrutinioService.validarActaFinal(actaFisicaVisualizada.getId(), mesaActaFinalId, procesoId,
 					revisionActaFinal);
 			actaFisicaVisualizada.setEstadoRevision(ActaFisicaEscrutinioService.VALIDADA);

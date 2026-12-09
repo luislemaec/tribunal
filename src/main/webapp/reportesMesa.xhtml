@@ -504,6 +504,23 @@
 										value="#{reporteMesaController.resultadosActaFinalCuadrados ? msg['reportesMesa.actaFisica.cuadre.ok'] : msg['reportesMesa.actaFisica.cuadre.error']}"
 										severity="#{reporteMesaController.resultadosActaFinalCuadrados ? 'success' : 'danger'}"
 										styleClass="mt-2" />
+									<!-- Papeletas que no cuadran con el padrón: el presidente avanzó sin registrar nada; el
+									     Tribunal valida con la justificación (EscrutinioService.validarResultadosFinalesDTO). -->
+									<h:panelGroup layout="block" styleClass="mt-3 ui-fluid"
+										rendered="#{reporteMesaController.puedeValidarActaFinal and reporteMesaController.cuadreActaFinalPorJustificar}">
+										<p:staticMessage severity="warn" styleClass="w-full"
+											summary="#{msg['actaE.cuadre.tribunal.titulo']}"
+											detail="#{reporteMesaController.diferenciaPapeletasActaFinal gt 0 ? msg['actaE.cuadre.tribunal.faltan'] : msg['actaE.cuadre.tribunal.sobran']} #{reporteMesaController.diferenciaPapeletasActaFinal lt 0 ? -reporteMesaController.diferenciaPapeletasActaFinal : reporteMesaController.diferenciaPapeletasActaFinal} · #{reporteMesaController.observacionConteoActaFinal}" />
+										<p:outputLabel for="motivoCuadreFinal" value="#{msg['actaE.papeletas.motivo']}" styleClass="mt-2" />
+										<p:selectOneMenu id="motivoCuadreFinal" value="#{reporteMesaController.revisionActaFinal.motivoCuadre}">
+											<f:selectItem itemLabel="#{msg['actaE.papeletas.motivo.seleccione']}" itemValue="#{null}" noSelectionOption="true" />
+											<f:selectItems value="#{reporteMesaController.motivosCuadre}" />
+										</p:selectOneMenu>
+										<p:outputLabel for="detalleCuadreFinal" value="#{msg['actaE.papeletas.detalle']}" styleClass="mt-2" />
+										<p:inputTextarea id="detalleCuadreFinal" value="#{reporteMesaController.revisionActaFinal.detalleCuadre}"
+											rows="2" maxlength="300" autoResize="false" />
+										<small class="tec-meta">#{msg['actaE.cuadre.detalle.ayuda']}</small>
+									</h:panelGroup>
 								</p:outputPanel>
 							</div>
 						</div>

@@ -110,6 +110,13 @@ Cuerpo: `{"cedula":"0600000000","challenge":"…","salt":"…","firma":"…","nu
 - 400 `CEDULA_INVALIDA` o `VERIFICACION_FALLIDA` (desafío inválido, usado, vencido o enviado
   demasiado pronto: pedir uno nuevo), 429 `DEMASIADAS_CONSULTAS`, 503 `SERVICIO_OCUPADO`.
 
+### `GET /publico/app/version` (público)
+
+`{"versionMinimaAndroid":3,"mensaje":"…"}`. `versionMinimaAndroid` es el `versionCode` mínimo
+(0 = ninguno); una App anterior obliga la actualización de Google Play dentro de la App. Se
+configura sin redesplegar con la propiedad `tec.app.android.version-minima` (CLI de WildFly:
+`/system-property=tec.app.android.version-minima:add(value=3)`). Caché de 5 minutos.
+
 ## Módulo Tribunal (Bearer)
 
 `ConsultaMovilService` autoriza cada método con `@RolesAllowed` y toma el alcance del
@@ -253,9 +260,14 @@ votos entre 0 y 100 000. Cada paso se registra en la bitácora (`APERTURA MESA`,
 |---|---|---|
 | `GET /tribunal/presidente/acta` | — | Estado, sufragantes, categorías con votos, cuadre, `motivoBloqueoApertura`, `puedeAbrir/puedeEditarConteo/puedeCerrar/puedeSubirActaFisica`, acta física vigente y `fase` |
 | `POST /tribunal/presidente/acta/apertura` | `{observacion?}` | PENDIENTE → ABIERTO (TEC valida junta, padrón y documentos) |
-| `PUT /tribunal/presidente/acta/conteo` | `{votos:[{categoriaId, votos}]}` | Borrador: CONTEO_REGISTRADO si el cuadre es 0, si no EN_CONTEO |
+| `PUT /tribunal/presidente/acta/conteo` | `{votos:[{categoriaId, votos}]}` | Borrador → CONTEO_REGISTRADO aunque las papeletas no cuadren (la diferencia queda en `observacionConteo` y la justifica el Tribunal al validar) |
 | `POST /tribunal/presidente/acta/cierre` | `{votos:[…]}` | → CERRADO. Exige conteo guardado **y** acta física vigente no devuelta; luego no se modifica |
 | `PUT /tribunal/presidente/acta/acta-fisica` | JPEG (`Content-Type: image/jpeg`, máx. 10 MB) | Foto del acta firmada → nueva versión PENDIENTE_REVISION. Con el conteo guardado (EN_CONTEO, CONTEO_REGISTRADO, REABIERTO) o en una mesa CERRADA sin acta validada (flujo anterior) |
+
+Cuadre de papeletas: el kit es un sobre físico y TEC no sabe cuántas papeletas trae, así que una
+diferencia (`cuadre` ≠ 0) no bloquea al Presidente ni le pide nada. El Tribunal la justifica al
+validar el acta en la web (motivo y detalle); `POST …/acta-fisica/validacion` de la App responde
+409 `REGLA_ESCRUTINIO` en esas mesas hasta validarlas desde la web.
 
 Todas responden 200 con el acta actualizada. Errores: 409 `REGLA_ESCRUTINIO` (regla de
 negocio, con el mensaje de TEC), 400 `SOLICITUD_INVALIDA` (categoría repetida o sin votos),

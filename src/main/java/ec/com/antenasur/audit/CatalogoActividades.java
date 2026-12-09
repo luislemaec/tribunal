@@ -343,6 +343,9 @@ public final class CatalogoActividades {
 		// Apertura registrada antes del inicio del SUFRAGIO y anulada (EscrutinioService.anularAperturaAnticipada).
 		r.add(regla("Anuló apertura anticipada", ESCRUTINIO, EXITOSO, DETALLE_ESTRUCTURADO,
 				firma("anula_apertura_anticipada |", "resultado: exitoso")));
+		// Diferencia de papeletas justificada por el Tribunal al validar (EscrutinioService.validarResultadosFinalesDTO).
+		r.add(regla("Justificó cuadre de papeletas", ESCRUTINIO, EXITOSO, DETALLE_ESTRUCTURADO,
+				firma("justifica_cuadre_papeletas |", "resultado: exitoso")));
 		// Designación aceptada desde otra mesa del padrón (MiembroJRVService.designarMiembroOtraMesa).
 		r.add(regla("Designó miembro JRV de otra mesa", JRV, EXITOSO, DETALLE_ESTRUCTURADO,
 				firma("designa_jrv_otra_mesa |", "resultado: exitoso")));
