@@ -594,8 +594,9 @@ public class ReporteMesaController implements Serializable {
 					procesoId, recinto, mesa, personaId(), presidenteRestringido);
 			ReporteMesaDTO datos = reporteMesaService.consultar(procesoId, recinto, mesa, personaId(),
 					presidenteRestringido);
+			// Mismo orden que el acta impresa (listas, nulos, blancos, papeletas), como el conteo de Acta E.
 			resultadosActaFinal = datos != null && datos.getEscrutinios() != null
-					? new ArrayList<>(datos.getEscrutinios())
+					? ec.com.antenasur.dto.RevisionActaFinalDTO.ordenarComoActa(datos.getEscrutinios())
 					: new ArrayList<>();
 			mesaActaFinalId = mesa;
 			recintoActaFinalId = recinto;
@@ -755,6 +756,11 @@ public class ReporteMesaController implements Serializable {
 		public int getAvanzadas() { return avanzadas; }
 		public int getParciales() { return parciales; }
 		public int getPendientes() { return pendientes; }
+	}
+
+	/** Rótulo de la categoría con el texto del acta impresa (revisión del acta física). */
+	public String etiquetaCategoriaActa(EscrutinioDTO resultado) {
+		return ec.com.antenasur.dto.RevisionActaFinalDTO.etiquetaEnActa(resultado);
 	}
 
 	public ProgresoDocumental getProgresoDocumental() {

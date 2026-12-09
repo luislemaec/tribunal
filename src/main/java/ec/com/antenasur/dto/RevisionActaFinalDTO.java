@@ -70,6 +70,44 @@ public class RevisionActaFinalDTO implements Serializable {
 				.mapToLong(r -> r.getTotalVotos() == null ? 0L : r.getTotalVotos().longValue()).sum();
 	}
 
+	/**
+	 * Posición de la categoría en el acta impresa (ReportePFD): listas, votos nulos, votos blancos
+	 * y papeletas restantes; lo que no encaja en ninguna fila, al final. Única regla de orden para
+	 * el conteo de Acta E y la revisión del acta física en Documentos por mesa.
+	 */
+	public static int ordenEnActa(EscrutinioDTO r) {
+		String clase = r == null ? null : clasificar(r);
+		if (clase == null)
+			return 4;
+		return switch (clase) {
+		case "LISTA" -> 0;
+		case "NULOS" -> 1;
+		case "BLANCOS" -> 2;
+		case "PAPELETAS" -> 3;
+		default -> 4;
+		};
+	}
+
+	/** Copia ordenada como el acta impresa (orden estable: las listas conservan su orden). */
+	public static java.util.List<EscrutinioDTO> ordenarComoActa(java.util.Collection<EscrutinioDTO> resultados) {
+		java.util.List<EscrutinioDTO> ordenados = resultados == null ? new java.util.ArrayList<>()
+				: new java.util.ArrayList<>(resultados);
+		ordenados.sort(java.util.Comparator.comparingInt(RevisionActaFinalDTO::ordenEnActa));
+		return ordenados;
+	}
+
+	/** Rótulo de la fila con el texto del acta impresa (claves reportesMesa.acta.*). */
+	public static String etiquetaEnActa(EscrutinioDTO r) {
+		if (r == null)
+			return "";
+		return switch (String.valueOf(clasificar(r))) {
+		case "NULOS" -> ec.com.antenasur.util.Constantes.getMensaje("reportesMesa.acta.votos.nulos");
+		case "BLANCOS" -> ec.com.antenasur.util.Constantes.getMensaje("reportesMesa.acta.votos.blancos");
+		case "PAPELETAS" -> ec.com.antenasur.util.Constantes.getMensaje("reportesMesa.acta.papeletas.restantes");
+		default -> r.getCategoriaNombre();
+		};
+	}
+
 	public static String clasificar(EscrutinioDTO r) {
 		if ("LISTA".equals(r.getCategoriaTipo()))
 			return "LISTA";

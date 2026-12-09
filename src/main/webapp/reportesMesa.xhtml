@@ -23,118 +23,103 @@
             </ui:define>
         </ui:decorate>
 			<h:form id="frmReportesMesa">
-				<p:outputPanel id="panelPrincipal">
-					<div class="surface-card border-round-lg shadow-1 p-3 mb-3">
-						<div class="formgrid grid align-items-end">
-							<div class="field col-12 md:col-6 lg:col-3">
-								<p:outputLabel for="canton"
-									value="#{msg['reportesMesa.filtro.canton']}" />
-								<p:selectOneMenu id="canton"
-									value="#{reporteMesaController.cantonDocumentalId}"
+				<p:outputPanel id="panelPrincipal" layout="block" styleClass="rm">
+					<!-- Avance documental: cifra principal, barra fina y desglose por estado. Respeta cantón,
+						 parroquia y búsqueda (no el filtro de estado). -->
+					<p:outputPanel id="progresoDocumental" layout="block" styleClass="rm-card rm-avance">
+						<div class="rm-avance__principal">
+							<span class="rm-avance__titulo">#{msg['reportesMesa.progreso.titulo']}</span>
+							<div class="rm-avance__cifra">
+								<span class="rm-avance__porcentaje">#{reporteMesaController.progresoDocumental.porcentaje}<small>%</small></span>
+								<h:outputFormat value="#{msg['reportesMesa.progreso.detalle']}" styleClass="rm-avance__detalle">
+									<f:param value="#{reporteMesaController.progresoDocumental.completas}" />
+									<f:param value="#{reporteMesaController.progresoDocumental.total}" />
+								</h:outputFormat>
+							</div>
+							<p:progressBar value="#{reporteMesaController.progresoDocumental.porcentaje}" displayOnly="true"
+								styleClass="tec-progress rm-avance__barra" />
+						</div>
+						<ul class="rm-avance__desglose">
+							<li class="rm-estado rm-estado--success"><span class="rm-estado__valor">#{reporteMesaController.progresoDocumental.completas}</span><span class="rm-estado__etiqueta">#{msg['reportesMesa.estado.completo']}</span></li>
+							<li class="rm-estado rm-estado--info"><span class="rm-estado__valor">#{reporteMesaController.progresoDocumental.avanzadas}</span><span class="rm-estado__etiqueta">#{msg['reportesMesa.estado.avanzado']}</span></li>
+							<li class="rm-estado rm-estado--warning"><span class="rm-estado__valor">#{reporteMesaController.progresoDocumental.parciales}</span><span class="rm-estado__etiqueta">#{msg['reportesMesa.estado.parcial']}</span></li>
+							<li class="rm-estado rm-estado--secondary"><span class="rm-estado__valor">#{reporteMesaController.progresoDocumental.pendientes}</span><span class="rm-estado__etiqueta">#{msg['reportesMesa.estado.pendiente']}</span></li>
+						</ul>
+						<!-- Mesas sin empadronados: no se listan (no tienen documentos); el aviso remite a Padrón. -->
+						<ui:fragment rendered="#{reporteMesaController.mesasSinEmpadronados gt 0}">
+							<p class="rm-avance__aviso">
+								<i class="pi pi-info-circle" aria-hidden="true" />
+								<h:outputFormat value="#{msg['reportesMesa.sin.empadronados']}">
+									<f:param value="#{reporteMesaController.mesasSinEmpadronados}" />
+								</h:outputFormat>
+							</p>
+						</ui:fragment>
+					</p:outputPanel>
+
+					<div class="rm-card rm-card--tabla">
+						<!-- Barra de filtros: búsqueda primero (lo más usado); cada cambio refiltra en memoria. -->
+						<div class="rm-filtros">
+							<div class="rm-campo rm-campo--busqueda">
+								<p:outputLabel for="busqueda" value="#{msg['reportesMesa.buscar']}" styleClass="rm-etiqueta" />
+								<span class="ui-input-icon-left w-full">
+									<i class="pi pi-search" aria-hidden="true" />
+									<p:inputText id="busqueda" value="#{reporteMesaController.busquedaDocumental}"
+										styleClass="w-full" maxlength="100" autocomplete="off"
+										placeholder="#{msg['reportesMesa.buscar.placeholder']}">
+										<p:ajax event="keyup" delay="400" listener="#{reporteMesaController.buscarDocumentos}"
+											process="@this" update=":frmReportesMesa:tablaDocumentosMesas :frmReportesMesa:progresoDocumental" />
+									</p:inputText>
+								</span>
+							</div>
+							<div class="rm-campo">
+								<p:outputLabel for="canton" value="#{msg['reportesMesa.filtro.canton']}" styleClass="rm-etiqueta" />
+								<p:selectOneMenu id="canton" value="#{reporteMesaController.cantonDocumentalId}"
 									styleClass="w-full" filter="true" filterMatchMode="contains">
-									<f:selectItem itemLabel="#{msg['gestionPadron.todos']}"
-										itemValue="#{null}" />
-									<f:selectItems
-										value="#{reporteMesaController.cantonesDocumentales}"
+									<f:selectItem itemLabel="#{msg['gestionPadron.todos']}" itemValue="#{null}" />
+									<f:selectItems value="#{reporteMesaController.cantonesDocumentales}"
 										var="item" itemLabel="#{item.nombre}" itemValue="#{item.id}" />
-									<p:ajax
-										listener="#{reporteMesaController.cambiarCantonDocumental}"
-										process="@this"
+									<p:ajax listener="#{reporteMesaController.cambiarCantonDocumental}" process="@this"
 										update=":frmReportesMesa:parroquia :frmReportesMesa:tablaDocumentosMesas :frmReportesMesa:progresoDocumental" />
 								</p:selectOneMenu>
 							</div>
-							<div class="field col-12 md:col-6 lg:col-3">
-								<p:outputLabel for="parroquia"
-									value="#{msg['reportesMesa.filtro.parroquia']}" />
-								<p:selectOneMenu id="parroquia"
-									value="#{reporteMesaController.parroquiaDocumentalId}"
+							<div class="rm-campo">
+								<p:outputLabel for="parroquia" value="#{msg['reportesMesa.filtro.parroquia']}" styleClass="rm-etiqueta" />
+								<p:selectOneMenu id="parroquia" value="#{reporteMesaController.parroquiaDocumentalId}"
 									styleClass="w-full" filter="true" filterMatchMode="contains">
-									<f:selectItem itemLabel="#{msg['gestionPadron.todos']}"
-										itemValue="#{null}" />
-									<f:selectItems
-										value="#{reporteMesaController.parroquiasDocumentales}"
+									<f:selectItem itemLabel="#{msg['gestionPadron.todos']}" itemValue="#{null}" />
+									<f:selectItems value="#{reporteMesaController.parroquiasDocumentales}"
 										var="item" itemLabel="#{item.nombre}" itemValue="#{item.id}" />
-									<p:ajax
-										listener="#{reporteMesaController.cambiarParroquiaDocumental}"
-										process="@this" update=":frmReportesMesa:tablaDocumentosMesas :frmReportesMesa:progresoDocumental" />
-								</p:selectOneMenu>
-							</div>
-							<div class="field col-12 md:col-6 lg:col-2">
-								<p:outputLabel for="estado"
-									value="#{msg['reportesMesa.documento.estado']}" />
-								<p:selectOneMenu id="estado"
-									value="#{reporteMesaController.estadoDocumental}"
-									styleClass="w-full">
-									<f:selectItem itemLabel="#{msg['gestionPadron.todos']}"
-										itemValue="#{null}" />
-									<f:selectItem
-										itemLabel="#{msg['reportesMesa.estado.completo']}"
-										itemValue="COMPLETO" />
-									<f:selectItem
-										itemLabel="#{msg['reportesMesa.estado.avanzado']}"
-										itemValue="AVANZADO" />
-									<f:selectItem itemLabel="#{msg['reportesMesa.estado.parcial']}"
-										itemValue="PARCIAL" />
-									<f:selectItem
-										itemLabel="#{msg['reportesMesa.estado.pendiente']}"
-										itemValue="PENDIENTE" />
-									<p:ajax
-										listener="#{reporteMesaController.cambiarEstadoDocumental}"
-										process="@this" update=":frmReportesMesa:tablaDocumentosMesas :frmReportesMesa:progresoDocumental" />
-								</p:selectOneMenu>
-							</div>
-							<div class="field col-12 md:col-6 lg:col-3">
-								<p:outputLabel for="busqueda"
-									value="#{msg['reportesMesa.buscar']}" />
-								<div class="flex gap-2">
-									<p:inputText id="busqueda"
-										value="#{reporteMesaController.busquedaDocumental}"
-										styleClass="w-full" maxlength="100"
-										placeholder="#{msg['reportesMesa.buscar.placeholder']}" />
-									<p:commandButton icon="pi pi-search"
-										title="#{msg['reportesMesa.buscar']}"
-										action="#{reporteMesaController.buscarDocumentos}"
-										process="@this busqueda"
+									<p:ajax listener="#{reporteMesaController.cambiarParroquiaDocumental}" process="@this"
 										update=":frmReportesMesa:tablaDocumentosMesas :frmReportesMesa:progresoDocumental" />
-								</div>
+								</p:selectOneMenu>
 							</div>
-							<div class="field col-12 lg:col-1">
-								<p:commandButton icon="pi pi-filter-slash"
+							<div class="rm-campo">
+								<p:outputLabel for="estado" value="#{msg['reportesMesa.documento.estado']}" styleClass="rm-etiqueta" />
+								<p:selectOneMenu id="estado" value="#{reporteMesaController.estadoDocumental}" styleClass="w-full">
+									<f:selectItem itemLabel="#{msg['gestionPadron.todos']}" itemValue="#{null}" />
+									<f:selectItem itemLabel="#{msg['reportesMesa.estado.completo']}" itemValue="COMPLETO" />
+									<f:selectItem itemLabel="#{msg['reportesMesa.estado.avanzado']}" itemValue="AVANZADO" />
+									<f:selectItem itemLabel="#{msg['reportesMesa.estado.parcial']}" itemValue="PARCIAL" />
+									<f:selectItem itemLabel="#{msg['reportesMesa.estado.pendiente']}" itemValue="PENDIENTE" />
+									<p:ajax listener="#{reporteMesaController.cambiarEstadoDocumental}" process="@this"
+										update=":frmReportesMesa:tablaDocumentosMesas :frmReportesMesa:progresoDocumental" />
+								</p:selectOneMenu>
+							</div>
+							<div class="rm-filtros__acciones">
+								<p:commandButton icon="pi pi-filter-slash" value="#{msg['reportesMesa.limpiar']}"
 									title="#{msg['reportesMesa.borrar.filtros']}"
-									styleClass="ui-button-outlined w-full"
+									styleClass="ui-button-flat ui-button-secondary"
 									action="#{reporteMesaController.limpiarFiltrosDocumentales}"
 									process="@this" update=":frmReportesMesa:panelPrincipal" />
+								<p:commandButton icon="pi pi-refresh"
+									title="#{msg['reportesMesa.actualizar.disponibilidad']}"
+									ariaLabel="#{msg['reportesMesa.actualizar.disponibilidad']}"
+									styleClass="ui-button-outlined ui-button-secondary rounded-button"
+									action="#{reporteMesaController.actualizarDisponibilidadDocumental}"
+									process="@this"
+									update=":frmReportesMesa:panelPrincipal :frmGlobal:growlGlobal" />
 							</div>
 						</div>
-					</div>
-					<p:commandButton
-						value="#{msg['reportesMesa.actualizar.disponibilidad']}"
-						icon="pi pi-refresh" styleClass="tec-btn ui-button-outlined mb-3 ui-button-info"
-						action="#{reporteMesaController.actualizarDisponibilidadDocumental}"
-						process="@this"
-						update=":frmReportesMesa:panelPrincipal :frmGlobal:growlGlobal" />
-					<p:outputPanel id="progresoDocumental" styleClass="tec-progreso-docs mb-3">
-						<div class="tec-progreso-docs__cabecera">
-							<h:outputFormat value="#{msg['reportesMesa.progreso.resumen']}" styleClass="tec-progreso-docs__titulo">
-								<f:param value="#{reporteMesaController.progresoDocumental.completas}" />
-								<f:param value="#{reporteMesaController.progresoDocumental.total}" />
-								<f:param value="#{reporteMesaController.progresoDocumental.porcentaje}" />
-							</h:outputFormat>
-						</div>
-						<p:progressBar value="#{reporteMesaController.progresoDocumental.porcentaje}" displayOnly="true"
-							labelTemplate="{value} %" styleClass="tec-progreso-docs__barra" />
-						<div class="tec-progreso-docs__desglose">
-							<span><i class="pi pi-check-circle tec-docs-estado__icono--success" />#{msg['reportesMesa.estado.completo']}: <strong>#{reporteMesaController.progresoDocumental.completas}</strong></span>
-							<span><i class="pi pi-chart-line tec-docs-estado__icono--info" />#{msg['reportesMesa.estado.avanzado']}: <strong>#{reporteMesaController.progresoDocumental.avanzadas}</strong></span>
-							<span><i class="pi pi-clock tec-docs-estado__icono--warning" />#{msg['reportesMesa.estado.parcial']}: <strong>#{reporteMesaController.progresoDocumental.parciales}</strong></span>
-							<span><i class="pi pi-circle tec-docs-estado__icono--secondary" />#{msg['reportesMesa.estado.pendiente']}: <strong>#{reporteMesaController.progresoDocumental.pendientes}</strong></span>
-						</div>
-						<!-- Mesas sin empadronados: no se listan (no tienen documentos); el aviso remite a Padrón. -->
-						<h:outputFormat value="#{msg['reportesMesa.sin.empadronados']}" styleClass="block mt-2 text-600"
-							rendered="#{reporteMesaController.mesasSinEmpadronados gt 0}">
-							<f:param value="#{reporteMesaController.mesasSinEmpadronados}" />
-						</h:outputFormat>
-					</p:outputPanel>
 					<p:dataTable id="tablaDocumentosMesas"
 						value="#{reporteMesaController.resumenesDocumentales}" var="fila"
 						paginator="true" rows="10"
@@ -143,7 +128,7 @@
 						paginatorPosition="bottom"
 						paginatorTemplate="{CurrentPageReport} {FirstPageLink} {PreviousPageLink} {PageLinks} {NextPageLink} {LastPageLink} {RowsPerPageDropdown}"
 						currentPageReportTemplate="Mostrando {startRecord}-{endRecord} de {totalRecords} mesas"
-						styleClass="ui-datatable-sm tec-table mesas-table ui-datatable-striped"
+						styleClass="ui-datatable-sm tec-table mesas-table rm-tabla"
 						emptyMessage="#{msg['reportesMesa.documentos.empty']}">
 						<p:column headerText="#{msg['reportesMesa.filtro.mesa']}"
 							sortBy="#{fila.mesa}" styleClass="tec-col-fit mesas-col-mesa">
@@ -345,26 +330,17 @@
 </p:tieredMenu>
 						</p:column>
 					</p:dataTable>
-					<div
-						class="surface-card border-round-lg border-1 surface-border p-3 mt-3 text-sm text-600">
-						<strong class="text-900">#{msg['reportesMesa.simbologia.titulo']}</strong>
-						<div class="flex flex-wrap gap-3 mt-2">
-							<span><i class="pi pi-users tec-text-primary" />
-								#{msg['reportesMesa.simbologia.padron']}</span><span><i
-								class="pi pi-file-pdf tec-text-danger" />
-								#{msg['reportesMesa.simbologia.acta']}</span><span><i
-								class="pi pi-verified tec-text-success" />
-								#{msg['reportesMesa.simbologia.certificados']}</span><span><i
-								class="pi pi-image tec-text-warn" />
-								#{msg['reportesMesa.simbologia.actaFisica']}</span><span><i
-								class="pi pi-id-card tec-text-info" />
-								#{msg['reportesMesa.simbologia.mjrv']}</span><span><i
-								class="pi pi-check tec-text-success" />
-								#{msg['reportesMesa.simbologia.documentos.completos']}</span><span><i
-								class="pi pi-info-circle tec-text-info" />
-								#{msg['reportesMesa.simbologia.documentos.avanzados']}</span><span><i
-								class="pi pi-exclamation-triangle tec-text-warn" />
-								#{msg['reportesMesa.simbologia.documentos.pendientes']}</span>
+						<!-- Simbología compacta al pie de la tabla. -->
+						<div class="rm-leyenda">
+							<span class="rm-leyenda__titulo">#{msg['reportesMesa.simbologia.titulo']}</span>
+							<span><i class="pi pi-users tec-text-primary" aria-hidden="true" />#{msg['reportesMesa.simbologia.padron']}</span>
+							<span><i class="pi pi-file-pdf tec-text-danger" aria-hidden="true" />#{msg['reportesMesa.simbologia.acta']}</span>
+							<span><i class="pi pi-verified tec-text-success" aria-hidden="true" />#{msg['reportesMesa.simbologia.certificados']}</span>
+							<span><i class="pi pi-image tec-text-warn" aria-hidden="true" />#{msg['reportesMesa.simbologia.actaFisica']}</span>
+							<span><i class="pi pi-id-card tec-text-info" aria-hidden="true" />#{msg['reportesMesa.simbologia.mjrv']}</span>
+							<span><i class="pi pi-check tec-text-success" aria-hidden="true" />#{msg['reportesMesa.simbologia.documentos.completos']}</span>
+							<span><i class="pi pi-info-circle tec-text-info" aria-hidden="true" />#{msg['reportesMesa.simbologia.documentos.avanzados']}</span>
+							<span><i class="pi pi-exclamation-triangle tec-text-warn" aria-hidden="true" />#{msg['reportesMesa.simbologia.documentos.pendientes']}</span>
 						</div>
 					</div>
 				</p:outputPanel>
@@ -460,7 +436,7 @@
 										scrollable="true" scrollHeight="34vh">
 										<p:column
 											headerText="#{msg['reportesMesa.actaFisica.categoria']}">
-										#{resultado.categoriaNombre}
+										#{reporteMesaController.etiquetaCategoriaActa(resultado)}
 									</p:column>
 										<p:column headerText="#{msg['reportesMesa.actaFisica.votos']}"
 											style="width:7.5rem">

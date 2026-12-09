@@ -2208,6 +2208,21 @@ public class ActaEController implements Serializable {
     }
 
     /** Filas CANDIDATO / LISTA, en el orden de la categoría, que es el del acta impresa. */
+    /**
+     * Categorías del conteo en el orden del acta impresa (ReportePFD): listas, votos nulos,
+     * votos blancos y papeletas restantes; lo que no encaja en ninguna fila va al final. Es una
+     * vista ordenada de los mismos objetos de {@code listaCamposActaE}: lo digitado se guarda en
+     * ellos, así que no cambia el registro ni el cierre. Orden estable entre peticiones.
+     */
+    public List<EscrutinioDTO> getCamposConteoActa() {
+        return ec.com.antenasur.dto.RevisionActaFinalDTO.ordenarComoActa(listaCamposActaE);
+    }
+
+    /** Rótulo de la fila del conteo con el mismo texto que el acta impresa. */
+    public String etiquetaConteoActa(EscrutinioDTO item) {
+        return ec.com.antenasur.dto.RevisionActaFinalDTO.etiquetaEnActa(item);
+    }
+
     public List<EscrutinioDTO> getFilasListasActa() {
         return filtrarPorClase("LISTA");
     }

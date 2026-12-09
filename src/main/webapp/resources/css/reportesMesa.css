@@ -11,11 +11,11 @@
 /* Mesa: solo números de pocos dígitos, columna estrecha y centrada. */
 .mesas-col-mesa { text-align:center; }
 
-.mesas-numero { display:inline-block; min-width:1.6875rem; color:var(--text-color); font-size:var(--tec-fs-md); font-weight:var(--tec-fw-regular); }
+.mesas-numero { display:inline-block; min-width:1.6875rem; color:var(--text-color); font-size:var(--tec-fs-md); font-weight:var(--tec-fw-medium); font-variant-numeric:tabular-nums; }
 
-.mesas-lugar { display:flex; flex-direction:column; gap:.075rem; min-width:0; }
+.mesas-lugar { display:flex; flex-direction:column; gap:.125rem; min-width:0; }
 
-.mesas-lugar__recinto { color:var(--text-color); font-size:var(--tec-fs-md); font-weight:var(--tec-fw-regular); line-height:var(--tec-lh-tight); overflow-wrap:anywhere; }
+.mesas-lugar__recinto { color:var(--text-color); font-size:var(--tec-fs-md); font-weight:var(--tec-fw-medium); line-height:var(--tec-lh-tight); overflow-wrap:anywhere; }
 
 .mesas-lugar__ubicacion { color:var(--text-color-secondary); font-size:var(--tec-fs-meta); line-height:var(--tec-lh-tight); overflow-wrap:anywhere; font-weight:var(--tec-fw-regular); }
 
@@ -53,11 +53,64 @@
     .tec-generacion__detalle { grid-column:2; }
 }
 
-/* Avance documental: mesas con todos los documentos generables vigentes, con desglose por estado. */
-.tec-progreso-docs { padding:.75rem 1rem; border:1px solid var(--surface-border); border-radius:6px; background:var(--surface-50, #f8fafc); }
-.tec-progreso-docs__cabecera { margin-bottom:.5rem; }
-.tec-progreso-docs__titulo { color:var(--text-color); font-size:var(--tec-fs-md); font-weight:var(--tec-fw-medium, 500); font-variant-numeric:tabular-nums; }
-.tec-progreso-docs__barra { margin-bottom:.5rem; }
-.tec-progreso-docs__desglose { display:flex; flex-wrap:wrap; gap:.4rem 1.25rem; color:var(--text-color-secondary); font-size:var(--tec-fs-meta); font-variant-numeric:tabular-nums; }
-.tec-progreso-docs__desglose span { display:inline-flex; align-items:center; gap:.3rem; }
-.tec-progreso-docs__desglose strong { color:var(--text-color); font-weight:var(--tec-fw-bold, 700); }
+/* ==========================================================================
+ * Diseño minimalista (rm-*): tarjetas planas con borde fino, escala de espacios de
+ * 4/8 px (.25/.5/.75/1/1.5 rem) y jerarquía solo con tamaño, peso y color:
+ * cifras Bold 700, datos principales Medium 500, etiquetas y metadatos Regular 400.
+ * ========================================================================== */
+.rm { display:flex; flex-direction:column; gap:1rem; }
+.rm-card { background:var(--surface-card); border:1px solid var(--surface-border); border-radius:.75rem; padding:1.25rem 1.5rem; }
+.rm-card--tabla { padding:0; overflow:hidden; }
+
+/* Avance: cifra a la izquierda, barra y desglose; el aviso, separado por una línea. */
+.rm-avance { display:grid; grid-template-columns:minmax(0, 1fr) auto; align-items:end; gap:1rem 2.5rem; }
+.rm-avance__principal { display:flex; flex-direction:column; gap:.5rem; min-width:0; }
+.rm-avance__titulo { color:var(--text-color-secondary); font-size:var(--tec-fs-meta); font-weight:var(--tec-fw-regular); letter-spacing:.04em; text-transform:uppercase; }
+.rm-avance__cifra { display:flex; align-items:baseline; flex-wrap:wrap; gap:.25rem .75rem; }
+.rm-avance__porcentaje { color:var(--text-color); font-size:var(--tec-fs-2xl); font-weight:var(--tec-fw-bold); line-height:var(--tec-lh-title); font-variant-numeric:tabular-nums; }
+.rm-avance__porcentaje small { margin-left:.125rem; color:var(--text-color-secondary); font-size:var(--tec-fs-lg); font-weight:var(--tec-fw-medium); }
+.rm-avance__detalle { color:var(--text-color-secondary); font-size:var(--tec-fs-md); font-weight:var(--tec-fw-regular); }
+.rm-avance__barra { margin-top:.25rem; }
+.rm-avance__desglose { display:flex; flex-wrap:wrap; gap:.75rem 1.75rem; margin:0; padding:0; list-style:none; }
+.rm-avance__aviso { grid-column:1 / -1; display:flex; align-items:center; gap:.5rem; margin:0; padding-top:.75rem; border-top:1px solid var(--surface-border); color:var(--text-color-secondary); font-size:var(--tec-fs-meta); line-height:var(--tec-lh-tight); }
+
+/* Estado del desglose: punto de color, cifra Bold y etiqueta de metadato. */
+.rm-estado { display:flex; flex-direction:column; gap:.125rem; min-width:4.5rem; }
+.rm-estado__valor { display:inline-flex; align-items:center; gap:.375rem; color:var(--text-color); font-size:var(--tec-fs-xl); font-weight:var(--tec-fw-bold); line-height:var(--tec-lh-title); font-variant-numeric:tabular-nums; }
+.rm-estado__valor::before { content:""; width:.5rem; height:.5rem; border-radius:50%; background:currentColor; flex:none; }
+.rm-estado--success .rm-estado__valor::before { background:var(--green-500, #22c55e); }
+.rm-estado--info .rm-estado__valor::before { background:var(--primary-color); }
+.rm-estado--warning .rm-estado__valor::before { background:var(--orange-400, #fb923c); }
+.rm-estado--secondary .rm-estado__valor::before { background:var(--surface-400, #94a3b8); }
+.rm-estado__etiqueta { padding-left:.875rem; color:var(--text-color-secondary); font-size:var(--tec-fs-meta); font-weight:var(--tec-fw-regular); }
+
+/* Filtros: búsqueda más ancha, selectores iguales y acciones al final, alineados a la base. */
+.rm-filtros { display:grid; grid-template-columns:minmax(14rem, 2fr) repeat(3, minmax(9rem, 1fr)) auto; align-items:end; gap:.75rem 1rem; padding:1.25rem 1.5rem; border-bottom:1px solid var(--surface-border); }
+.rm-campo { display:flex; flex-direction:column; gap:.375rem; min-width:0; }
+body .rm-etiqueta.ui-outputlabel { color:var(--text-color-secondary); font-size:var(--tec-fs-meta); font-weight:var(--tec-fw-regular); line-height:var(--tec-lh-tight); }
+.rm-filtros__acciones { display:flex; align-items:center; gap:.5rem; }
+
+/* Tabla integrada en la tarjeta: sin bordes exteriores ni rayado, encabezado discreto y filas aireadas. */
+body .rm-tabla.ui-datatable { border:0 none; }
+body .rm-tabla.ui-datatable .ui-datatable-thead > tr > th { padding:.625rem 1rem; background:var(--surface-50, #f8fafc); border-width:0 0 1px 0; color:var(--text-color-secondary); font-size:var(--tec-fs-meta); font-weight:var(--tec-fw-medium); letter-spacing:.04em; text-transform:uppercase; }
+body .rm-tabla.ui-datatable .ui-datatable-data > tr > td { padding:.75rem 1rem; border-width:0 0 1px 0; border-color:var(--surface-border); vertical-align:middle; }
+body .rm-tabla.ui-datatable .ui-datatable-data > tr:hover > td { background:var(--surface-50, #f8fafc); }
+body .rm-tabla.ui-datatable .ui-paginator { padding:.75rem 1rem; border:0 none; background:transparent; font-size:var(--tec-fs-meta); }
+
+/* Simbología: una línea de metadatos al pie de la tabla. */
+.rm-leyenda { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem 1.25rem; padding:1rem 1.5rem; border-top:1px solid var(--surface-border); color:var(--text-color-secondary); font-size:var(--tec-fs-meta); line-height:var(--tec-lh-tight); }
+.rm-leyenda__titulo { color:var(--text-color); font-weight:var(--tec-fw-medium); }
+.rm-leyenda span { display:inline-flex; align-items:center; gap:.375rem; }
+
+@media (max-width:1199.98px) {
+    .rm-filtros { grid-template-columns:repeat(3, minmax(0, 1fr)); }
+    .rm-campo--busqueda { grid-column:1 / -1; }
+    .rm-filtros__acciones { grid-column:1 / -1; justify-content:flex-end; }
+}
+@media (max-width:767.98px) {
+    .rm-card { padding:1rem; }
+    .rm-avance { grid-template-columns:1fr; }
+    .rm-filtros { grid-template-columns:1fr; padding:1rem; }
+    .rm-leyenda { padding:1rem; }
+    body .rm-tabla.ui-datatable .ui-datatable-data > tr > td { padding:.625rem 1rem; }
+}

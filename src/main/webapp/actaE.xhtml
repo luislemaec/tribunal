@@ -496,11 +496,13 @@
                                        rendered="#{actaEController.puedeOperarMesaSeleccionada}"/>
                             </div>
 
+                            <!-- Mismo orden y rótulos que el acta impresa: listas, votos nulos, votos blancos y
+                                 papeletas restantes (ActaEController.getCamposConteoActa). -->
                             <p:dataTable id="tblActaE" var="actaE"
-                                         value="#{actaEController.listaCamposActaE}" reflow="true" styleClass="ui-datatable-striped ui-datatable-sm"
+                                         value="#{actaEController.camposConteoActa}" reflow="true" styleClass="ui-datatable-striped ui-datatable-sm"
                                          emptyMessage="#{msg['actaE.empty.categorias']}">
                                 <p:column headerText="#{msg['actaE.tabla.categoria']}" style="min-width:9rem">
-                                    <span class="text-900">#{actaE.categoriaNombre}</span>
+                                    <span class="text-900">#{actaEController.etiquetaConteoActa(actaE)}</span>
                                 </p:column>
                                 <p:column headerText="#{msg['actaE.tabla.votos']}" style="width:10.5rem">
                                     <p:inputNumber value="#{actaE.totalVotos}" label="#{msg['form.actaE.label.votos']}"
