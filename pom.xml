@@ -330,6 +330,8 @@
                                 <include>**/security/api/*Test.java</include>
                                 <!-- Total de páginas de las tablas lazy tras buscar -->
                                 <include>**/util/ModeloLazyTest.java</include>
+                                <!-- Resultados preliminares: mesas que suman, filtros, ranking y horario -->
+                                <include>**/service/tec/CalculoPreliminaresTest.java</include>
                             </includes>
                         </configuration>
                     </plugin>

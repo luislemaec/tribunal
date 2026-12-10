@@ -180,6 +180,41 @@ public class EscrutinioCabeceraFacade extends AbstractFacade<EscrutinioCabecera,
         return resultado;
     }
 
+    /**
+     * Resultados preliminares: las mesas activas del proceso con padrón, cada una una sola vez, con su
+     * ubicación, empadronados, estado del escrutinio (null sin cabecera) y actas físicas validadas.
+     * Una sola consulta; la cabecera es única por proceso y mesa (uk_escrutinio_cabecera_proceso_mesa).
+     */
+    public List<ec.com.antenasur.dto.MesaPreliminarDTO> listarMesasPreliminares(Integer procesoId) {
+        if (procesoId == null) {
+            return java.util.Collections.emptyList();
+        }
+        String sql = "SELECT new ec.com.antenasur.dto.MesaPreliminarDTO("
+                + " m.id, m.nombre, r.id, r.nombre, parroquia.id, parroquia.name, canton.id, canton.name,"
+                + " cab.estadoEscrutinio,"
+                + " (SELECT COUNT(p.id) FROM Padron p"
+                + "   WHERE p.mesa.id = m.id AND p.proceso.id = :procesoId AND p.estado = TRUE),"
+                + " (SELECT COUNT(d.id) FROM Documentos d"
+                + "   WHERE d.mesa.id = m.id AND d.proceso.id = :procesoId AND d.estado = TRUE"
+                + "   AND d.estadoRevision = :revisionValidada"
+                + "   AND UPPER(d.tipoDocumento.nombre) = :tipoActaFisica))"
+                + " FROM Mesa m"
+                + " JOIN m.recinto r"
+                + " LEFT JOIN r.ubicacion parroquia"
+                + " LEFT JOIN parroquia.geograp canton"
+                + " LEFT JOIN EscrutinioCabecera cab ON cab.mesa.id = m.id"
+                + "   AND cab.proceso.id = :procesoId AND cab.estado = TRUE"
+                + " WHERE m.estado = TRUE AND r.estado = TRUE"
+                + " AND EXISTS (SELECT 1 FROM Padron p"
+                + "   WHERE p.mesa.id = m.id AND p.proceso.id = :procesoId AND p.estado = TRUE)"
+                + " ORDER BY r.nombre, m.id";
+        TypedQuery<ec.com.antenasur.dto.MesaPreliminarDTO> query = super.getEntityManager()
+                .createQuery(sql, ec.com.antenasur.dto.MesaPreliminarDTO.class)
+                .setParameter("procesoId", procesoId);
+        parametrosActaFisicaValidada(query);
+        return query.getResultList();
+    }
+
     /** Cabeceras cerradas y con acta física VALIDADA (datos oficiales) del proceso. */
     public List<EscrutinioCabecera> listarCerradasPorProceso(Integer procesoId) {
         if (procesoId == null) {

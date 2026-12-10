@@ -969,3 +969,29 @@ html body .sun-editor .se-tooltip:hover .se-tooltip-inner, html body .sun-editor
 
 /* Páginas públicas (templatePublico.xhtml): campo trampa anti-robot, fuera de la vista y de los lectores de pantalla. */
 .tec-campo-trampa { position:absolute; left:-10000px; top:auto; width:1px; height:1px; overflow:hidden; }
+
+/* Resultados preliminares (Escrutinios): avance por grupo de mesas, lista que lidera y su fila en el ranking. */
+.tec-avance { display:flex; height:.75rem; overflow:hidden; border-radius:999px; background:var(--surface-200); }
+
+.tec-avance__tramo { flex:0 0 auto; height:100%; }
+
+.tec-avance__cifra { color:var(--text-color); font-size:2.25rem; font-weight:var(--tec-fw-bold); line-height:1.1; }
+
+.tec-avance__punto { display:inline-block; width:.625rem; height:.625rem; margin-right:.3rem; border-radius:50%; }
+
+.tec-avance--oficial { background:var(--tec-success); }
+
+.tec-avance--validar { background:var(--tec-info); }
+
+.tec-avance--parcial { background:var(--tec-warn); }
+
+.tec-avance--abierta { background:var(--surface-500); }
+
+.tec-avance--pendiente { background:var(--surface-300); }
+
+.tec-lider { --tec-kpi-bg:var(--surface-card); --tec-kpi-text:var(--tec-success-text); display:flex; flex-wrap:wrap; align-items:center; gap:.9375rem;
+    padding:.9375rem; border:1px solid var(--tec-success); border-radius:var(--tec-radius); background:var(--tec-success-bg); box-shadow:var(--tec-shadow-card); }
+
+.tec-lider__nombre { color:var(--text-color); font-size:var(--tec-fs-2xl); font-weight:var(--tec-fw-bold); line-height:var(--tec-lh-title); overflow-wrap:anywhere; }
+
+body .ui-datatable .ui-datatable-data > tr.tec-fila-lider > td { background:var(--tec-success-bg); }

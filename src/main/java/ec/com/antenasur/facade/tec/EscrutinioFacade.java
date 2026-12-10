@@ -130,6 +130,31 @@ public class EscrutinioFacade extends AbstractFacade<Escrutinio, Integer> {
     }
 
     /**
+     * Resultados preliminares: votos por mesa y categoría de las mesas con conteo registrado por su
+     * presidente (cerradas, parciales o reabiertas), validadas o no. Una fila por mesa y categoría
+     * (uk_escrutinio_proceso_mesa_categoria). Qué mesas suman lo decide {@code CalculoPreliminares}.
+     */
+    public List<ec.com.antenasur.dto.VotoPreliminarDTO> listarVotosPreliminares(Integer procesoId) {
+        if (procesoId == null) {
+            return java.util.Collections.emptyList();
+        }
+        String sql = "SELECT new ec.com.antenasur.dto.VotoPreliminarDTO("
+                + " cab.mesa.id, c.id, c.nombre, c.orden, c.tipo, l.numero, l.nombre, l.slogan, SUM(e.totalVotos))"
+                + " FROM EscrutinioCabecera cab"
+                + " JOIN Escrutinio e ON e.mesa.id = cab.mesa.id AND e.proceso.id = cab.proceso.id"
+                + " JOIN e.categoria c"
+                + " LEFT JOIN c.lista l"
+                + " WHERE cab.proceso.id = :procesoId AND cab.estado = TRUE AND e.estado = TRUE"
+                + " AND cab.estadoEscrutinio IN :estados"
+                + " GROUP BY cab.mesa.id, c.id, c.nombre, c.orden, c.tipo, l.numero, l.nombre, l.slogan";
+        return super.getEntityManager().createQuery(sql, ec.com.antenasur.dto.VotoPreliminarDTO.class)
+                .setParameter("procesoId", procesoId)
+                .setParameter("estados", List.of(EstadoEscrutinio.CERRADO, EstadoEscrutinio.EN_CONTEO,
+                        EstadoEscrutinio.CONTEO_REGISTRADO, EstadoEscrutinio.REABIERTO))
+                .getResultList();
+    }
+
+    /**
      * Votos de cada mesa por categoría, con las mismas condiciones que
      * {@link #obtenerResultadosPublicosPorCategoria}: mesa cerrada y acta física validada.
      * Una sola consulta agregada para todo el listado público.

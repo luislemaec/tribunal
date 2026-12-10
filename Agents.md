@@ -302,6 +302,10 @@ Notas:
 - Empadronados salen del padron del proceso; sufragantes = listas + blancos + nulos de las actas validadas; participacion = sufragantes / empadronados de las mesas escrutadas.
 - Blancos y nulos son informativos: el porcentaje de cada lista es sobre los votos validos.
 - Filtros encadenados: al cambiar uno se limpian los inferiores; «Todos» vuelve al nivel superior.
+- Dos pestañas con formulario y controlador propios (`WEB-INF/escrutinios/`): Preliminares (`ResultadosPreliminaresController`) y Oficiales (`TotalVotosController`). Las reglas anteriores son de Oficiales.
+- Preliminares: solo Administrador y Tribunal (`ResultadosPreliminaresService`, `@RolesAllowed`, nunca sesion QR); solo lectura. Suman las mesas CERRADAS, validadas o no, con la cifra vigente de `tec.escrutinio`; las parciales (`ReglasFlujoEscrutinio.conteoGuardado`: conteo sin cerrar o REABIERTO) se cuentan aparte y solo suman con «Incluir registros parciales»; OBSERVADO y ANULADO no suman. El avance es siempre cerradas / mesas con padron.
+- Preliminares: los votos no se leen ni se entregan antes del fin de la fase SUFRAGIO activa (hora de Ecuador); sin fase activa tampoco. Antes solo se ve el avance de mesas.
+- Preliminares: `PreliminaresCacheService` comparte una lectura por mesa (dos consultas) durante 20 s; los filtros se calculan en memoria (`CalculoPreliminares`, sin contenedor). El sondeo es de 60 s, con `global="false"` para no prolongar la sesion inactiva.
 
 `reportePadron.xhtml`:
 

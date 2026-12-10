@@ -1,0 +1,296 @@
+<ui:composition xmlns="http://www.w3.org/1999/xhtml"
+                xmlns:h="jakarta.faces.html"
+                xmlns:f="jakarta.faces.core"
+                xmlns:ui="jakarta.faces.facelets"
+                xmlns:p="http://primefaces.org/ui">
+
+    <!-- Pestaña Preliminares (ResultadosPreliminaresController): lo registrado por los presidentes de mesa
+         antes de la validación. Solo lectura. Ids con prefijo "pre". -->
+    <p:blockUI block="frmPreliminares" trigger="frmPreliminares">
+        <i class="pi pi-spin pi-spinner tec-overlay-spinner"/>
+        <div class="tec-overlay-text">#{msg['escrutinios.calculando']}</div>
+    </p:blockUI>
+
+    <h:form id="frmPreliminares">
+        <!-- Cada 60 s y solo con la pestaña a la vista. global="false": ni abre el diálogo de espera ni cuenta
+             como actividad del usuario (tec-sesion.js), así el cierre por inactividad sigue funcionando. -->
+        <p:poll interval="60" listener="#{resultadosPreliminaresController.refrescar}" global="false" process="@this" update="preAviso preDatos"
+                onstart="return !document.hidden &amp;&amp; jQuery('.tec-preliminares').is(':visible');"/>
+
+        <div class="tec-preliminares">
+        <p:outputPanel id="preAviso" layout="block">
+            <!-- Aviso de provisionalidad y última actualización -->
+            <div class="callout callout--warning mb-3 flex flex-wrap align-items-center justify-content-between gap-2" role="note">
+                <span class="flex align-items-center gap-2">
+                    <i class="pi pi-exclamation-triangle" aria-hidden="true"/>
+                    <span><strong>#{msg['preliminares.aviso.titulo']}</strong>
+                        <h:outputText rendered="#{resultadosPreliminaresController.resultado.procesoActivo}" value=" · #{resultadosPreliminaresController.resultado.procesoNombre}"/>
+                        <span class="block tec-meta">#{msg['preliminares.aviso.detalle']}</span>
+                    </span>
+                </span>
+                <span class="flex flex-wrap align-items-center gap-2">
+                    <span class="tec-meta">#{msg['preliminares.actualizado']} <span class="white-space-nowrap">#{resultadosPreliminaresController.actualizado}</span></span>
+                    <p:commandButton id="preActualizar" value="#{msg['preliminares.actualizar']}" icon="pi pi-refresh"
+                                     action="#{resultadosPreliminaresController.refrescar}" process="@this" update="preAviso preDatos"
+                                     styleClass="tec-btn ui-button-outlined"/>
+                </span>
+            </div>
+        </p:outputPanel>
+
+        <p:outputPanel id="preFiltros" layout="block" styleClass="surface-card border-round-lg tec-card mb-3">
+            <div class="tec-filters ui-fluid">
+                <span class="tec-field-label"><i class="pi pi-filter" aria-hidden="true"/> #{msg['escrutinios.filtros.titulo']}</span>
+                <div class="formgrid grid mt-2">
+                    <div class="field col-12 md:col-6 lg:col-3">
+                        <label for="preCanton" class="tec-field-label">#{msg['escrutinios.filtros.canton']}</label>
+                        <p:selectOneMenu id="preCanton" value="#{resultadosPreliminaresController.filtro.cantonId}"
+                                         filter="true" filterMatchMode="contains"
+                                         autoWidth="false" panelStyleClass="tec-select-panel"
+                                         disabled="#{empty resultadosPreliminaresController.resultado.cantones}">
+                            <f:selectItem itemLabel="#{msg['escrutinios.filtros.todos']}" itemValue="#{null}" noSelectionOption="true"/>
+                            <f:selectItems value="#{resultadosPreliminaresController.resultado.cantones}" var="opcion"
+                                           itemLabel="#{opcion.nombre}" itemValue="#{opcion.id}"/>
+                            <p:ajax listener="#{resultadosPreliminaresController.cambiarCanton}" process="@this" update="preAviso preFiltros preDatos"/>
+                        </p:selectOneMenu>
+                    </div>
+                    <div class="field col-12 md:col-6 lg:col-3">
+                        <label for="preParroquia" class="tec-field-label">#{msg['escrutinios.filtros.parroquia']}</label>
+                        <p:selectOneMenu id="preParroquia" value="#{resultadosPreliminaresController.filtro.parroquiaId}"
+                                         filter="true" filterMatchMode="contains"
+                                         autoWidth="false" panelStyleClass="tec-select-panel"
+                                         disabled="#{empty resultadosPreliminaresController.resultado.parroquias}">
+                            <f:selectItem itemLabel="#{msg['escrutinios.filtros.todas']}" itemValue="#{null}" noSelectionOption="true"/>
+                            <f:selectItems value="#{resultadosPreliminaresController.resultado.parroquias}" var="opcion"
+                                           itemLabel="#{opcion.nombre}" itemValue="#{opcion.id}"/>
+                            <p:ajax listener="#{resultadosPreliminaresController.cambiarParroquia}" process="@this" update="preAviso preFiltros preDatos"/>
+                        </p:selectOneMenu>
+                    </div>
+                    <div class="field col-12 md:col-6 lg:col-3">
+                        <label for="preRecinto" class="tec-field-label">#{msg['escrutinios.filtros.recinto']}</label>
+                        <p:selectOneMenu id="preRecinto" value="#{resultadosPreliminaresController.filtro.recintoId}"
+                                         filter="true" filterMatchMode="contains"
+                                         autoWidth="false" panelStyleClass="tec-select-panel"
+                                         disabled="#{empty resultadosPreliminaresController.resultado.recintos}">
+                            <f:selectItem itemLabel="#{msg['escrutinios.filtros.todos']}" itemValue="#{null}" noSelectionOption="true"/>
+                            <f:selectItems value="#{resultadosPreliminaresController.resultado.recintos}" var="opcion"
+                                           itemLabel="#{opcion.nombre}" itemValue="#{opcion.id}"/>
+                            <p:ajax listener="#{resultadosPreliminaresController.cambiarRecinto}" process="@this" update="preAviso preFiltros preDatos"/>
+                        </p:selectOneMenu>
+                    </div>
+                    <div class="field col-12 md:col-6 lg:col-3">
+                        <label for="preMesa" class="tec-field-label">#{msg['escrutinios.filtros.mesa']}</label>
+                        <p:selectOneMenu id="preMesa" value="#{resultadosPreliminaresController.filtro.mesaId}"
+                                         filter="true" filterMatchMode="contains"
+                                         autoWidth="false" panelStyleClass="tec-select-panel"
+                                         disabled="#{empty resultadosPreliminaresController.resultado.mesas}">
+                            <f:selectItem itemLabel="#{msg['escrutinios.filtros.todas']}" itemValue="#{null}" noSelectionOption="true"/>
+                            <f:selectItems value="#{resultadosPreliminaresController.resultado.mesas}" var="opcion"
+                                           itemLabel="#{resultadosPreliminaresController.etiquetaMesa(opcion)}" itemValue="#{opcion.id}"/>
+                            <p:ajax listener="#{resultadosPreliminaresController.refrescar}" process="@this" update="preAviso preFiltros preDatos"/>
+                        </p:selectOneMenu>
+                    </div>
+                </div>
+            </div>
+            <div class="flex align-items-center gap-2 mt-3">
+                <p:toggleSwitch id="preParciales" value="#{resultadosPreliminaresController.filtro.incluirParciales}" ariaLabel="#{msg['preliminares.parciales.interruptor']}">
+                    <p:ajax event="change" listener="#{resultadosPreliminaresController.refrescar}" process="@this" update="preAviso preDatos"/>
+                </p:toggleSwitch>
+                <span>
+                    <span class="block tec-dato">#{msg['preliminares.parciales.interruptor']}</span>
+                    <span class="block tec-meta">#{msg['preliminares.parciales.ayuda']}</span>
+                </span>
+            </div>
+        </p:outputPanel>
+
+        <!-- Aparte de los filtros: el sondeo no cierra un selector que se esté usando. -->
+        <p:outputPanel id="preDatos" layout="block">
+            <h:panelGroup rendered="#{resultadosPreliminaresController.desactualizado}" layout="block" styleClass="callout callout--danger mb-3">
+                <i class="pi pi-times-circle" aria-hidden="true"/>#{msg['preliminares.error.consulta']}
+            </h:panelGroup>
+            <h:panelGroup rendered="#{not resultadosPreliminaresController.resultado.procesoActivo and not resultadosPreliminaresController.desactualizado}" layout="block" styleClass="callout callout--info mb-3">
+                <i class="pi pi-info-circle" aria-hidden="true"/>#{msg['escrutinios.sinProceso']}
+            </h:panelGroup>
+
+            <h:panelGroup rendered="#{resultadosPreliminaresController.resultado.procesoActivo}" layout="block">
+            <!-- Avance: reportadas = escrutinio cerrado por el presidente, validado o no -->
+            <div class="surface-card border-round-lg tec-card mb-3">
+                <div class="grid align-items-center">
+                    <div class="col-12 md:col-4">
+                        <span class="block tec-meta">#{msg['preliminares.avance.titulo']}</span>
+                        <span class="tec-avance__cifra"><h:outputText value="#{resultadosPreliminaresController.resultado.porcentajeAvance}"><f:convertNumber minFractionDigits="2" maxFractionDigits="2"/></h:outputText>%</span>
+                    </div>
+                    <div class="col-4 md:col">
+                        <span class="block tec-meta">#{msg['preliminares.avance.total']}</span>
+                        <span class="block text-900 font-bold text-2xl"><h:outputText value="#{resultadosPreliminaresController.resultado.totalMesas}"><f:convertNumber groupingUsed="true"/></h:outputText></span>
+                    </div>
+                    <div class="col-4 md:col">
+                        <span class="block tec-meta">#{msg['preliminares.avance.reportadas']}</span>
+                        <span class="block font-bold text-2xl tec-text-success"><h:outputText value="#{resultadosPreliminaresController.resultado.mesasReportadas}"><f:convertNumber groupingUsed="true"/></h:outputText></span>
+                    </div>
+                    <div class="col-4 md:col">
+                        <span class="block tec-meta">#{msg['preliminares.avance.pendientes']}</span>
+                        <span class="block font-bold text-2xl tec-text-warn"><h:outputText value="#{resultadosPreliminaresController.resultado.mesasSinCerrar}"><f:convertNumber groupingUsed="true"/></h:outputText></span>
+                    </div>
+                </div>
+                <div class="tec-avance mt-2" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+                     aria-valuenow="#{resultadosPreliminaresController.resultado.porcentajeAvanceEntero}" aria-label="#{msg['preliminares.avance.titulo']}">
+                    <ui:repeat value="#{resultadosPreliminaresController.tramos}" var="tramo">
+                        <span class="tec-avance__tramo tec-avance--#{tramo.estilo}" style="width:#{tramo.ancho}" title="#{tramo.etiqueta}: #{tramo.cantidad}"></span>
+                    </ui:repeat>
+                </div>
+                <div class="flex flex-wrap gap-3 mt-2">
+                    <ui:repeat value="#{resultadosPreliminaresController.tramos}" var="tramo">
+                        <span class="tec-meta white-space-nowrap"><span class="tec-avance__punto tec-avance--#{tramo.estilo}" aria-hidden="true"></span>#{tramo.etiqueta}:
+                            <h:outputText value="#{tramo.cantidad}" styleClass="tec-dato font-medium text-900"><f:convertNumber groupingUsed="true"/></h:outputText></span>
+                    </ui:repeat>
+                </div>
+            </div>
+
+            <!-- Antes del fin del sufragio el servicio no entrega votos: solo el avance -->
+            <h:panelGroup rendered="#{not resultadosPreliminaresController.resultado.votosVisibles}" layout="block" styleClass="surface-card border-round-lg tec-card">
+                <span class="tec-empty">
+                    <i class="pi pi-lock" aria-hidden="true"/>
+                    <span class="tec-empty__title">#{msg['preliminares.reserva.titulo']}</span>
+                    <h:panelGroup rendered="#{not empty resultadosPreliminaresController.finSufragio}" styleClass="tec-empty__text">#{msg['preliminares.reserva.detalle']} #{resultadosPreliminaresController.finSufragio}.</h:panelGroup>
+                    <h:panelGroup rendered="#{empty resultadosPreliminaresController.finSufragio}" styleClass="tec-empty__text">#{msg['preliminares.reserva.sinFase']}</h:panelGroup>
+                </span>
+            </h:panelGroup>
+
+            <h:panelGroup rendered="#{resultadosPreliminaresController.resultado.votosVisibles and resultadosPreliminaresController.resultado.sufragantes eq 0}" layout="block" styleClass="surface-card border-round-lg tec-card">
+                <span class="tec-empty">
+                    <i class="pi pi-inbox" aria-hidden="true"/>
+                    <span class="tec-empty__title">#{msg['preliminares.vacio.titulo']}</span>
+                    <span class="tec-empty__text">#{msg['preliminares.vacio.detalle']}</span>
+                </span>
+            </h:panelGroup>
+
+            <h:panelGroup rendered="#{resultadosPreliminaresController.resultado.votosVisibles and resultadosPreliminaresController.resultado.sufragantes gt 0}" layout="block">
+            <!-- Lista que lidera provisionalmente, o empate -->
+            <h:panelGroup rendered="#{not empty resultadosPreliminaresController.resultado.lideres}" layout="block" styleClass="tec-lider mb-3">
+                <div class="tec-icon-badge tec-icon-badge--xl"><i class="pi #{resultadosPreliminaresController.resultado.empate ? 'pi-arrows-h' : 'pi-trophy'}" aria-hidden="true"/></div>
+                <div class="flex-1">
+                    <span class="block tec-meta">#{resultadosPreliminaresController.resultado.empate ? msg['preliminares.lider.empate'] : msg['preliminares.lider.titulo']}</span>
+                    <span class="block tec-lider__nombre">#{resultadosPreliminaresController.nombresLideres}</span>
+                    <h:panelGroup rendered="#{resultadosPreliminaresController.resultado.segundo ne null}" styleClass="block tec-meta">
+                        #{msg['preliminares.lider.ventaja']} <strong><h:outputText value="#{resultadosPreliminaresController.resultado.segundo.diferenciaPrimero}"><f:convertNumber groupingUsed="true"/></h:outputText></strong>
+                        #{msg['preliminares.lider.votosSobre']} #{resultadosPreliminaresController.resultado.segundo.nombre}
+                        (<h:outputText value="#{resultadosPreliminaresController.resultado.ventajaPuntos}"><f:convertNumber minFractionDigits="2" maxFractionDigits="2"/></h:outputText> #{msg['preliminares.lider.puntos']})
+                    </h:panelGroup>
+                </div>
+                <div class="text-right">
+                    <span class="block tec-lider__nombre"><h:outputText value="#{resultadosPreliminaresController.resultado.lideres[0].votos}"><f:convertNumber groupingUsed="true"/></h:outputText></span>
+                    <span class="block tec-meta"><h:outputText value="#{resultadosPreliminaresController.resultado.lideres[0].porcentaje}"><f:convertNumber minFractionDigits="2" maxFractionDigits="2"/></h:outputText>% #{msg['preliminares.lider.deValidos']}</span>
+                </div>
+            </h:panelGroup>
+
+            <div class="grid mb-1">
+                <div class="col-12 sm:col-6 lg:col-3">
+                    <div class="tec-kpi  h-full">
+                        <div class="flex align-items-center gap-3">
+                            <div class="tec-icon-badge"><i class="pi pi-users" aria-hidden="true"/></div>
+                            <div>
+                                <span class="block tec-meta">#{msg['preliminares.kpi.sufragantes']}</span>
+                                <span class="block text-900 font-bold text-2xl"><h:outputText value="#{resultadosPreliminaresController.resultado.sufragantes}"><f:convertNumber groupingUsed="true"/></h:outputText></span>
+                                <span class="block tec-meta"><h:outputText value="#{resultadosPreliminaresController.resultado.participacion}"><f:convertNumber minFractionDigits="2" maxFractionDigits="2"/></h:outputText>% #{msg['preliminares.kpi.participacion']}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-12 sm:col-6 lg:col-3">
+                    <div class="tec-kpi tec-kpi--success h-full">
+                        <div class="flex align-items-center gap-3">
+                            <div class="tec-icon-badge"><i class="pi pi-check-circle" aria-hidden="true"/></div>
+                            <div>
+                                <span class="block tec-meta">#{msg['preliminares.kpi.validos']}</span>
+                                <span class="block text-900 font-bold text-2xl"><h:outputText value="#{resultadosPreliminaresController.resultado.votosValidos}"><f:convertNumber groupingUsed="true"/></h:outputText></span>
+                                <span class="block tec-meta"><h:outputText value="#{resultadosPreliminaresController.resultado.porcentajeValidos}"><f:convertNumber minFractionDigits="2" maxFractionDigits="2"/></h:outputText>% #{msg['preliminares.kpi.deSufragantes']}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-12 sm:col-6 lg:col-3">
+                    <div class="tec-kpi tec-kpi--danger h-full">
+                        <div class="flex align-items-center gap-3">
+                            <div class="tec-icon-badge"><i class="pi pi-times-circle" aria-hidden="true"/></div>
+                            <div>
+                                <span class="block tec-meta">#{msg['preliminares.kpi.nulos']}</span>
+                                <span class="block text-900 font-bold text-2xl"><h:outputText value="#{resultadosPreliminaresController.resultado.votosNulos}"><f:convertNumber groupingUsed="true"/></h:outputText></span>
+                                <span class="block tec-meta"><h:outputText value="#{resultadosPreliminaresController.resultado.porcentajeNulos}"><f:convertNumber minFractionDigits="2" maxFractionDigits="2"/></h:outputText>% #{msg['preliminares.kpi.deSufragantes']}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-12 sm:col-6 lg:col-3">
+                    <div class="tec-kpi tec-kpi--info h-full">
+                        <div class="flex align-items-center gap-3">
+                            <div class="tec-icon-badge"><i class="pi pi-file" aria-hidden="true"/></div>
+                            <div>
+                                <span class="block tec-meta">#{msg['preliminares.kpi.blancos']}</span>
+                                <span class="block text-900 font-bold text-2xl"><h:outputText value="#{resultadosPreliminaresController.resultado.votosBlancos}"><f:convertNumber groupingUsed="true"/></h:outputText></span>
+                                <span class="block tec-meta"><h:outputText value="#{resultadosPreliminaresController.resultado.porcentajeBlancos}"><f:convertNumber minFractionDigits="2" maxFractionDigits="2"/></h:outputText>% #{msg['preliminares.kpi.deSufragantes']}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid mb-1">
+                <div class="col-12 lg:col-7">
+                    <div class="surface-card border-round-lg tec-card h-full">
+                        <div class="tec-table-heading mt-0"><h3>#{msg['preliminares.grafico.listas']}</h3></div>
+                        <p:chart value="#{resultadosPreliminaresController.graficoListas}" extender="tecGraficoTemaRegistros"
+                                 rendered="#{not empty resultadosPreliminaresController.resultado.listas}"
+                                 style="width:100%;height:#{resultadosPreliminaresController.altoGraficoListas}"/>
+                    </div>
+                </div>
+                <div class="col-12 lg:col-5">
+                    <div class="surface-card border-round-lg tec-card h-full">
+                        <div class="tec-table-heading mt-0"><h3>#{msg['preliminares.grafico.composicion']}</h3></div>
+                        <p:chart value="#{resultadosPreliminaresController.graficoComposicion}" extender="tecGraficoTemaRegistros" style="width:100%;height:10rem"/>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Ranking provisional: porcentaje sobre votos válidos -->
+            <div class="surface-card border-round-lg tec-card">
+                <div class="tec-table-heading mt-0">
+                    <h3>#{msg['preliminares.tabla.titulo']}</h3>
+                    <span class="tec-meta">#{msg['preliminares.tabla.base']} <h:outputText value="#{resultadosPreliminaresController.resultado.mesasContadas}"><f:convertNumber groupingUsed="true"/></h:outputText> #{msg['escrutinios.kpi.de']} <h:outputText value="#{resultadosPreliminaresController.resultado.totalMesas}"><f:convertNumber groupingUsed="true"/></h:outputText></span>
+                </div>
+                <p:dataTable id="preTabla" var="lista" value="#{resultadosPreliminaresController.resultado.listas}" reflow="true"
+                             emptyMessage="#{msg['preliminares.vacio.titulo']}"
+                             rowStyleClass="#{lista.lider ? 'tec-fila-lider' : null}"
+                             styleClass="ui-datatable-sm tec-table tec-table--static">
+                    <p:column headerText="#{msg['escrutinios.tabla.posicion']}" styleClass="tec-col-fit text-center">
+                        <span class="tec-dato">#{lista.posicion}</span>
+                    </p:column>
+                    <p:column headerText="#{msg['escrutinios.tabla.lista']}" styleClass="tec-col-primary">
+                        <div class="flex flex-column">
+                            <span class="tec-dato font-medium text-900">#{lista.nombre}
+                                <h:panelGroup rendered="#{lista.lider}"><i class="pi pi-trophy tec-text-success" aria-hidden="true"/></h:panelGroup>
+                            </span>
+                            <h:outputText rendered="#{not empty lista.numero}" styleClass="tec-meta" value="#{msg['escrutinios.tabla.listaNumero']} #{lista.numero}"/>
+                        </div>
+                    </p:column>
+                    <p:column headerText="#{msg['preliminares.tabla.votos']}" styleClass="tec-col-fit text-right">
+                        <span class="tec-dato font-medium"><h:outputText value="#{lista.votos}"><f:convertNumber groupingUsed="true"/></h:outputText></span>
+                    </p:column>
+                    <p:column headerText="#{msg['escrutinios.tabla.porcentaje']}" style="min-width:9rem">
+                        <div class="flex align-items-center gap-2">
+                            <p:progressBar value="#{lista.porcentajeEntero}" displayOnly="true" styleClass="tec-progress flex-1"/>
+                            <span class="tec-dato white-space-nowrap"><h:outputText value="#{lista.porcentaje}"><f:convertNumber minFractionDigits="2" maxFractionDigits="2"/></h:outputText>%</span>
+                        </div>
+                    </p:column>
+                    <p:column headerText="#{msg['preliminares.tabla.diferencia']}" styleClass="tec-col-fit text-right">
+                        <h:outputText rendered="#{lista.diferenciaPrimero eq 0}" value="—" styleClass="tec-dato"/>
+                        <h:panelGroup rendered="#{lista.diferenciaPrimero gt 0}" styleClass="tec-dato white-space-nowrap">−<h:outputText value="#{lista.diferenciaPrimero}"><f:convertNumber groupingUsed="true"/></h:outputText></h:panelGroup>
+                    </p:column>
+                </p:dataTable>
+            </div>
+            </h:panelGroup>
+            </h:panelGroup>
+        </p:outputPanel>
+        </div>
+    </h:form>
+
+</ui:composition>
