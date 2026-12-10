@@ -146,10 +146,13 @@ public class ConsultaMovilService {
 
         ResultadosMesa resultados = null;
         if (estado == EstadoEscrutinio.CERRADO) {
-            List<VotosCategoria> categorias = escrutinioService.listarDTOsPorMesaYProceso(mesa.getId(), procesoId)
+            // Orden y rótulos del acta impresa (RevisionActaFinalDTO), como la web.
+            List<VotosCategoria> categorias = ec.com.antenasur.dto.RevisionActaFinalDTO
+                    .ordenarComoActa(escrutinioService.listarDTOsPorMesaYProceso(mesa.getId(), procesoId))
                     .stream()
                     .filter(e -> !EscrutinioService.esCategoriaPapeletas(e.getCategoriaNombre()))
-                    .map(e -> new VotosCategoria(e.getCategoriaNombre(), e.getCategoriaTipo(), e.getTotalVotos()))
+                    .map(e -> new VotosCategoria(ec.com.antenasur.dto.RevisionActaFinalDTO.etiquetaEnActa(e),
+                            e.getCategoriaTipo(), e.getTotalVotos()))
                     .toList();
             resultados = new ResultadosMesa(cabecera.getTotalSufragantes(), cabecera.getTotalVotosRegistrados(),
                     cabecera.getTotalVotosValidos(), cabecera.getTotalVotosBlancos(), cabecera.getTotalVotosNulos(),
@@ -305,8 +308,11 @@ public class ConsultaMovilService {
             junta.add(new MiembroJunta(miembro.getCargoNombre(),
                     nombre(miembro.getIglesiaPersona() != null ? miembro.getIglesiaPersona().getPersona() : null)));
         }
-        List<VotosCategoria> conteo = escrutinioService.listarDTOsPorMesaYProceso(mesaId, procesoId).stream()
-                .map(e -> new VotosCategoria(e.getCategoriaNombre(), e.getCategoriaTipo(), e.getTotalVotos()))
+        // Orden y rótulos del acta impresa, para cotejar con la foto del acta.
+        List<VotosCategoria> conteo = ec.com.antenasur.dto.RevisionActaFinalDTO
+                .ordenarComoActa(escrutinioService.listarDTOsPorMesaYProceso(mesaId, procesoId)).stream()
+                .map(e -> new VotosCategoria(ec.com.antenasur.dto.RevisionActaFinalDTO.etiquetaEnActa(e),
+                        e.getCategoriaTipo(), e.getTotalVotos()))
                 .toList();
         Integer cuadre = conteo.isEmpty() ? null
                 : escrutinioService.calcularCuadrePapeletasMesa(mesaId, procesoId,

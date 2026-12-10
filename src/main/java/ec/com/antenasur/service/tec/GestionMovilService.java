@@ -385,7 +385,9 @@ public class GestionMovilService {
         List<CategoriaConteo> categorias = new ArrayList<>();
         int emitidos = 0;
         int papeletas = 0;
-        for (EscrutinioDTO item : plantilla(c)) {
+        // Mismo orden y rótulos que el acta impresa (listas, votos nulos, votos blancos, papeletas
+        // restantes), como el conteo de Acta E: el presidente digita fila por fila mirando el acta.
+        for (EscrutinioDTO item : ec.com.antenasur.dto.RevisionActaFinalDTO.ordenarComoActa(plantilla(c))) {
             boolean esPapeletas = EscrutinioService.esCategoriaPapeletas(item.getCategoriaNombre());
             int votos = item.getTotalVotos() != null ? item.getTotalVotos() : 0;
             if (esPapeletas) {
@@ -393,7 +395,8 @@ public class GestionMovilService {
             } else {
                 emitidos += votos;
             }
-            categorias.add(new CategoriaConteo(item.getCategoriaId(), item.getCategoriaNombre(), item.getCategoriaTipo(),
+            categorias.add(new CategoriaConteo(item.getCategoriaId(),
+                    ec.com.antenasur.dto.RevisionActaFinalDTO.etiquetaEnActa(item), item.getCategoriaTipo(),
                     esPapeletas, votos));
         }
 
