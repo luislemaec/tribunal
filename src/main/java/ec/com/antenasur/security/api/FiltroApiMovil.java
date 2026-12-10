@@ -48,6 +48,7 @@ public class FiltroApiMovil implements Filter {
      */
     static final Set<String> RUTAS_PUBLICAS = Set.of(PREFIJO + "/auth/login", PREFIJO + "/auth/refresh",
             PREFIJO + "/publico/lugar-votacion", PREFIJO + "/publico/lugar-votacion/desafio",
+            PREFIJO + "/publico/lugar-votacion/disponibilidad",
             PREFIJO + "/publico/app/version");
     static final Set<String> RUTAS_CAMBIO_CLAVE = Set.of(PREFIJO + "/auth/cambiar-clave", PREFIJO + "/auth/yo",
             PREFIJO + "/auth/logout");

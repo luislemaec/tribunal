@@ -1,6 +1,13 @@
 package ec.com.antenasur.api;
 
+import java.io.Serializable;
 import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.ZoneId;
+import java.util.Locale;
 
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
@@ -10,6 +17,7 @@ import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.CacheControl;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
@@ -24,6 +32,7 @@ import ec.com.antenasur.service.tec.ConsultaLugarVotacionService.Resultado;
 import ec.com.antenasur.service.tec.ConsultaLugarVotacionService.Verificacion;
 import ec.com.antenasur.service.tec.DesafioAntiRobot;
 import ec.com.antenasur.util.Constantes;
+import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -31,6 +40,12 @@ import lombok.extern.slf4j.Slf4j;
  * mismo servicio que la página web consultar.jsf: solo cédula exacta, proceso activo, iniciales
  * enmascaradas y sin iglesia; mismo desafío anti-robot (la App lo resuelve), mismos límites por IP
  * y global, y la misma caché. Es pública en {@code FiltroApiMovil.RUTAS_PUBLICAS}.
+ *
+ * <p>En la App la consulta está disponible hasta el fin de la fase SUFRAGIO activa del cronograma
+ * del proceso activo (fecha y hora configuradas por el Tribunal; se relee cada 60 s). Sin esa
+ * fase no hay límite. Después de esa hora el desafío y la consulta responden 403
+ * {@code CONSULTA_CERRADA}, aunque el celular tenga mal la fecha o sea una App antigua. La página
+ * web consultar.jsf no cambia.</p>
  */
 @Path("/publico/lugar-votacion")
 @RequestScoped
@@ -44,10 +59,30 @@ public class ConsultaPublicaRecurso {
     @Context
     private HttpServletRequest peticion;
 
+    private static final ZoneId ECUADOR = ZoneId.of("America/Guayaquil");
+    private static final DateTimeFormatter FORMATO_HASTA = DateTimeFormatter.ofPattern("d 'de' MMMM 'a las' HH'H'mm",
+            Locale.forLanguageTag("es-EC"));
+
+    /** Hasta cuándo la App puede consultar; la App deshabilita el botón con este dato. */
+    @GET
+    @Path("/disponibilidad")
+    public Response disponibilidad() {
+        OffsetDateTime hasta = hasta(consulta.finSufragioVigente());
+        CacheControl cache = new CacheControl();
+        cache.setMaxAge(60);
+        return Response.ok(new Disponibilidad(disponible(hasta, Instant.now()),
+                hasta == null ? null : hasta.toString(), hasta == null ? null : mensajeCerrada(hasta)))
+                .cacheControl(cache).build();
+    }
+
     /** Desafío nuevo; la App lo resuelve antes de consultar. */
     @GET
     @Path("/desafio")
     public Response desafio() {
+        Response cerrada = cerrada();
+        if (cerrada != null) {
+            return cerrada;
+        }
         DesafioAntiRobot.Desafio d = consulta.nuevoDesafio();
         return Response.ok(new DesafioApi(d.algoritmo(), d.challenge(), d.salt(), d.firma(), d.maximo())).build();
     }
@@ -55,6 +90,10 @@ public class ConsultaPublicaRecurso {
     @POST
     @Consumes(MediaType.APPLICATION_JSON)
     public Response consultar(SolicitudLugarVotacion solicitud) {
+        Response cerrada = cerrada();
+        if (cerrada != null) {
+            return cerrada;
+        }
         if (solicitud == null) {
             return AutenticacionRecurso.error(Response.Status.BAD_REQUEST, "SOLICITUD_INVALIDA",
                     Constantes.getMensaje("consultaLugar.mensaje.cedula.requerida"));
@@ -105,6 +144,38 @@ public class ConsultaPublicaRecurso {
                 : new SimpleDateFormat("yyyy-MM-dd").format(l.getFechaSufragio());
         return new LugarVotacionApi(l.getNombreEnmascarado(), l.getProceso(), fecha, l.getRecinto(), l.getMesa(),
                 l.getParroquia(), l.getCanton());
+    }
+
+    /** 403 CONSULTA_CERRADA si ya pasó la hora límite; null si sigue abierta. */
+    private Response cerrada() {
+        OffsetDateTime hasta = hasta(consulta.finSufragioVigente());
+        if (disponible(hasta, Instant.now())) {
+            return null;
+        }
+        return AutenticacionRecurso.error(Response.Status.FORBIDDEN, "CONSULTA_CERRADA", mensajeCerrada(hasta));
+    }
+
+    /** Fin del sufragio en hora de Ecuador; null (sin fase SUFRAGIO) = sin límite. */
+    public static OffsetDateTime hasta(Date finSufragio) {
+        return finSufragio == null ? null : finSufragio.toInstant().atZone(ECUADOR).toOffsetDateTime();
+    }
+
+    /** Abierta mientras no se llegue a la hora límite (a la hora exacta ya está cerrada). */
+    public static boolean disponible(OffsetDateTime hasta, Instant ahora) {
+        return hasta == null || ahora.isBefore(hasta.toInstant());
+    }
+
+    static String mensajeCerrada(OffsetDateTime hasta) {
+        return Constantes.getMensaje("consultaLugar.mensaje.cerrada", FORMATO_HASTA.format(hasta));
+    }
+
+    @Value
+    public static class Disponibilidad implements Serializable {
+        private static final long serialVersionUID = 1L;
+        boolean disponible;
+        /** Hora límite ISO-8601 con zona; null sin límite. */
+        String hasta;
+        String mensaje;
     }
 
     private String ip() {

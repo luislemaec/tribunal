@@ -50,8 +50,10 @@ public class ValidacionAccesoQrService {
         var usuario = usuarios.size() == 1 ? usuarios.get(0) : null;
         boolean usuarioValido = usuario != null && Objects.equals(usuario.getId(), qr.getUsuarioId())
                 && usuario.getUsername() != null && !usuario.getUsername().isBlank()
-                && facade.usernameUnico(usuario.getUsername())
-                && (usuario.getUsuarioFechaExpira() == null || ahora.isBefore(usuario.getUsuarioFechaExpira().toInstant()));
+                && facade.usernameUnico(usuario.getUsername());
+        // usu_f_expiracion no es el vencimiento de la cuenta: solo caduca el enlace de
+        // «Olvidé mi contraseña» (UsuarioService.iniciarRecuperacionClave). Una recuperación
+        // pendiente o abandonada no debe impedir el acceso QR del Presidente.
         // La versión se evalúa aparte para poder distinguir en bitácora un acta
         // regenerada (QR de una versión anterior) de otros rechazos documentales.
         boolean documentoVersionValida = documento != null && qr.getDocumentoVersion() != null

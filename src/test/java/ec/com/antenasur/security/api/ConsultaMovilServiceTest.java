@@ -72,7 +72,6 @@ class ConsultaMovilServiceTest {
     void cadaConsultaDeclaraExactamenteLosRolesAcordados() {
         Map<String, Set<String>> esperado = Map.of(
                 "mesaPresidente", Set.of("SITEC-Presidente-mesa"),
-                "padronPresidente", Set.of("SITEC-Presidente-mesa"),
                 "iglesia", Set.of("SITEC-IglesiaAdmin"),
                 "miembros", Set.of("SITEC-IglesiaAdmin"),
                 "detalleMiembro", Set.of("SITEC-IglesiaAdmin"),
@@ -292,7 +291,6 @@ class ConsultaMovilServiceTest {
     void sinDesignacionComoPresidenteNoHayMesa() throws Exception {
         usuario.getPersonsa().setId(999);
         assertNull(servicio.mesaPresidente());
-        assertNull(servicio.padronPresidente());
         assertFalse(llamadas.stream().anyMatch(l -> l.startsWith("cabecera:") || l.startsWith("padron:")));
     }
 
@@ -300,14 +298,6 @@ class ConsultaMovilServiceTest {
     void otroPrincipalNoObtieneLaMesaAjena() throws Exception {
         inyectar("sessionContext", contexto("intruso"));
         assertNull(servicio.mesaPresidente());
-        assertNull(servicio.padronPresidente());
-    }
-
-    @Test
-    void elPadronEsElDeSuMesaYProcesoOrdenadoYSinCedulas() {
-        List<ConsultaMovilDTO.Elector> padron = servicio.padronPresidente();
-        assertTrue(llamadas.contains("padron:[" + MESA + "]:" + PROCESO));
-        assertEquals(List.of("Andrade Zoila", "Bravo Ana"), padron.stream().map(ConsultaMovilDTO.Elector::getNombre).toList());
     }
 
     @Test

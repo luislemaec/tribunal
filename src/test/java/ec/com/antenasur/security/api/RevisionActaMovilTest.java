@@ -64,8 +64,10 @@ class RevisionActaMovilTest {
             }
 
             @Override
-            public void validarDatosRegistrados(Integer documentoId, Integer mesaId, Integer procesoId) {
-                llamadas.add("validar:" + documentoId + ":" + mesaId + ":" + procesoId);
+            public void validarDatosRegistrados(Integer documentoId, Integer mesaId, Integer procesoId,
+                    String motivoCuadre, String detalleCuadre, String ip) {
+                llamadas.add("validar:" + documentoId + ":" + mesaId + ":" + procesoId
+                        + (motivoCuadre == null ? "" : ":" + motivoCuadre + ":" + detalleCuadre + ":" + ip));
             }
 
             @Override
@@ -79,6 +81,13 @@ class RevisionActaMovilTest {
     void validaElActaVigenteConElServicioDeLaWeb() {
         assertEquals(DOCUMENTO, servicio.validarActaFisica(MESA));
         assertEquals(List.of("validar:" + DOCUMENTO + ":" + MESA + ":" + PROCESO), llamadas);
+    }
+
+    @Test
+    void validaConLaJustificacionDelCuadreDePapeletas() {
+        assertEquals(DOCUMENTO, servicio.validarActaFisica(MESA, "Otro", "Kit incompleto", "10.0.0.1"));
+        assertEquals(List.of("validar:" + DOCUMENTO + ":" + MESA + ":" + PROCESO + ":Otro:Kit incompleto:10.0.0.1"),
+                llamadas);
     }
 
     @Test

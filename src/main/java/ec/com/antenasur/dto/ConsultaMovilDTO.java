@@ -128,14 +128,6 @@ public final class ConsultaMovilDTO {
         FaseEscrutinio fase;
     }
 
-    @Value
-    public static class Elector implements Serializable {
-        private static final long serialVersionUID = 1L;
-        String nombre;
-        String iglesia;
-        Boolean sufrago;
-    }
-
     // ---------------------------------------------------------------- IglesiaAdmin
 
     @Value
@@ -259,6 +251,12 @@ public final class ConsultaMovilDTO {
         /** Mesa cerrada con acta física vigente aún no validada (misma regla que actaE). */
         boolean puedeRevisarActa;
         FaseEscrutinio fase;
+        /**
+         * Motivos para justificar la diferencia de papeletas al validar (los de actaE); vacío si
+         * cuadra o si el usuario no puede revisar. {@code motivoCuadreConDetalle} exige detalle.
+         */
+        List<String> motivosCuadre;
+        String motivoCuadreConDetalle;
     }
 
     /**

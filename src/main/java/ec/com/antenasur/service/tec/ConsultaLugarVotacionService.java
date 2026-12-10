@@ -132,6 +132,32 @@ public class ConsultaLugarVotacionService {
         return resultado;
     }
 
+    /** Último fin del SUFRAGIO leído y cuándo (caché de 60 s: el día del sufragio llegan miles de consultas). */
+    private record FinLeido(java.util.Date fin, long leidoEn) {
+    }
+
+    private static volatile FinLeido finLeido;
+    private static final long VIGENCIA_FIN_MS = 60_000L;
+
+    /**
+     * Fin de la fase SUFRAGIO activa del proceso electoral activo (fecha y hora del cronograma), o
+     * null si no hay proceso activo o la fase no está configurada o activa. La App solo permite
+     * consultar el lugar de votación hasta ese momento.
+     */
+    public java.util.Date finSufragioVigente() {
+        FinLeido previo = finLeido;
+        long ahora = System.currentTimeMillis();
+        if (previo != null && ahora - previo.leidoEn() < VIGENCIA_FIN_MS) {
+            return previo.fin();
+        }
+        var proceso = procesoFacade.getActivo();
+        CronogramaFase fase = proceso == null ? null
+                : cronogramaFacade.getFasePorTipo(proceso.getId(), FaseElectoral.SUFRAGIO);
+        java.util.Date fin = fase != null && Boolean.TRUE.equals(fase.getEstado()) ? fase.getFechaFin() : null;
+        finLeido = new FinLeido(fin, ahora);
+        return fin;
+    }
+
     /** Fecha de la fase SUFRAGIO vigente del proceso, o null si no está configurada. */
     private java.util.Date fechaSufragio(Integer procesoId) {
         CronogramaFase fase = cronogramaFacade.getFasePorTipo(procesoId, FaseElectoral.SUFRAGIO);

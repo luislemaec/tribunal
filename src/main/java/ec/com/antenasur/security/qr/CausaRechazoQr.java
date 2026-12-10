@@ -41,4 +41,21 @@ public enum CausaRechazoQr {
 	public ResultadoAccesoQr resultado() {
 		return resultado;
 	}
+
+	/**
+	 * Clave del mensaje para quien genera el Acta Parcial (Tribunal o Administrador).
+	 * Nunca se usa en el canje público, que mantiene la respuesta genérica.
+	 */
+	public String claveMensajeEmision() {
+		return switch (this) {
+			case USUARIO_NO_AUTORIZADO -> "actaQr.error.emision.usuario";
+			case PRESIDENTE_NO_VIGENTE -> "actaQr.error.emision.presidente";
+			case JRV_INCOMPLETA -> "actaQr.error.emision.junta";
+			case SUFRAGIO_NO_CONFIGURADO -> "actaQr.error.emision.sin.sufragio";
+			case MESA_NO_VIGENTE -> "actaQr.error.emision.mesa";
+			case PROCESO_NO_VIGENTE -> "actaQr.error.emision.proceso";
+			case DOCUMENTO_NO_VIGENTE, DOCUMENTO_VERSION_INVALIDA -> "actaQr.error.emision.documento";
+			default -> "actaQr.error.no.disponible";
+		};
+	}
 }

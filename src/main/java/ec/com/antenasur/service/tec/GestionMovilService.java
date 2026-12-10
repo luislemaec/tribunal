@@ -308,9 +308,18 @@ public class GestionMovilService {
      */
     @RolesAllowed(TRIBUNAL)
     public Integer validarActaFisica(Integer mesaId) {
+        return validarActaFisica(mesaId, null, null, null);
+    }
+
+    /**
+     * Igual, con la justificación del Tribunal cuando las papeletas no cuadran con el padrón
+     * (mismos motivos que actaE y Documentos por mesa); sin ella TEC no valida esa mesa.
+     */
+    @RolesAllowed(TRIBUNAL)
+    public Integer validarActaFisica(Integer mesaId, String motivoCuadre, String detalleCuadre, String ip) {
         Integer procesoId = procesoActivoId();
         Documentos acta = actaRevisable(mesaId, procesoId);
-        actaFisicaService.validarDatosRegistrados(acta.getId(), mesaId, procesoId);
+        actaFisicaService.validarDatosRegistrados(acta.getId(), mesaId, procesoId, motivoCuadre, detalleCuadre, ip);
         return acta.getId();
     }
 

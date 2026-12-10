@@ -37,6 +37,7 @@ class FiltroApiMovilTest {
         // La consulta pública de lugar de votación tiene su propio control (desafío anti-robot y límites).
         assertEquals(java.util.Set.of("/api/v1/auth/login", "/api/v1/auth/refresh",
                 "/api/v1/publico/lugar-votacion", "/api/v1/publico/lugar-votacion/desafio",
+                "/api/v1/publico/lugar-votacion/disponibilidad",
                 "/api/v1/publico/app/version"),
                 FiltroApiMovil.RUTAS_PUBLICAS);
     }

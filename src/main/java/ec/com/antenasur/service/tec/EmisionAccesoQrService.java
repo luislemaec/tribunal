@@ -23,6 +23,8 @@ import ec.com.antenasur.security.qr.*;
 @RolesAllowed({ "SITEC-Administrador", "SITEC-Tribunal" })
 @TransactionAttribute(TransactionAttributeType.MANDATORY)
 public class EmisionAccesoQrService {
+    private static final java.util.logging.Logger LOG =
+            java.util.logging.Logger.getLogger(EmisionAccesoQrService.class.getName());
     @Inject
     private AccesoQrActaFacade facade;
     @Inject
@@ -53,16 +55,24 @@ public class EmisionAccesoQrService {
             throw new AccesoQrException();
         documentos.bloquearMesaParaVersion(documento.getMesa().getId());
         documentos.refrescar(documento);
-        var presidentes = facade.presidentes(documento.getMesa().getId(), documento.getProceso().getId());
-        if (presidentes.size() != 1)
-            throw new AccesoQrException();
+        Integer mesaId = documento.getMesa().getId();
+        Integer procesoId = documento.getProceso().getId();
+        var presidentes = facade.presidentes(mesaId, procesoId);
+        if (presidentes.isEmpty())
+            throw rechazo("SIN_PRESIDENTE", procesoId, mesaId, "actaQr.error.emision.sin.presidente");
+        if (presidentes.size() > 1)
+            throw rechazo("VARIOS_PRESIDENTES", procesoId, mesaId, "actaQr.error.emision.varios.presidentes");
         var presidente = presidentes.get(0);
         var usuarios = facade.usuariosPresidente(presidente.getIglesiaPersona().getPersona().getId());
-        if (usuarios.size() != 1)
-            throw new AccesoQrException();
-        var fase = cronograma.getFasePorTipo(documento.getProceso().getId(), FaseElectoral.SUFRAGIO);
+        if (usuarios.isEmpty())
+            throw rechazo("PRESIDENTE_SIN_USUARIO; miem_id=" + presidente.getId(), procesoId, mesaId,
+                    "actaQr.error.emision.presidente.sin.usuario");
+        if (usuarios.size() > 1)
+            throw rechazo("PRESIDENTE_VARIOS_USUARIOS; miem_id=" + presidente.getId(), procesoId, mesaId,
+                    "actaQr.error.emision.presidente.varios.usuarios");
+        var fase = cronograma.getFasePorTipo(procesoId, FaseElectoral.SUFRAGIO);
         if (fase == null || fase.getFechaInicio() == null || fase.getFechaFin() == null)
-            throw new AccesoQrException();
+            throw rechazo("SUFRAGIO_NO_CONFIGURADO", procesoId, mesaId, "actaQr.error.emision.sin.sufragio");
         Instant ahora = Instant.now();
         // El acta se canjea DESPUÉS del cierre: la ventana abre al fin del
         // SUFRAGIO y dura VentanaAccesoQr.VIGENCIA_POSTERIOR. El PDF puede
@@ -87,12 +97,20 @@ public class EmisionAccesoQrService {
         // Se permite imprimir antes del cierre, pero nunca canjear antes de él:
         // la comprobación previa se hace en el instante de apertura de la ventana.
         Instant comprobacion = ahora.isBefore(qr.getVigenteDesde()) ? qr.getVigenteDesde() : ahora;
-        if (validacion.validar(qr, false, comprobacion) != ResultadoAccesoQr.VALIDO)
-            throw new AccesoQrException();
+        // diagnosticar ya deja «QR causa=...» en el log con el detalle de cada condición.
+        CausaRechazoQr causa = validacion.diagnosticar(qr, false, comprobacion);
+        if (causa != CausaRechazoQr.VALIDO)
+            throw new AccesoQrException(ec.com.antenasur.util.Constantes.getMensaje(causa.claveMensajeEmision()));
         facade.revocarContexto(qr.getProcesoId(), qr.getMesaId(), qr.getTipoDocumentoId(), ahora,
                 "NUEVA_VERSION_DOCUMENTAL");
         facade.registrar(qr);
         facade.auditar(qr, null, null, "EMITIDO");
         return new EmisionAccesoQr(qr.getId(), TokenActaQr.url(origen, token));
+    }
+
+    /** Registra la causa técnica (sin datos personales ni token) y arma el rechazo. */
+    private AccesoQrException rechazo(String causa, Integer procesoId, Integer mesaId, String clave) {
+        LOG.warning("QR emision causa=" + causa + "; proceso=" + procesoId + "; mesa=" + mesaId);
+        return new AccesoQrException(ec.com.antenasur.util.Constantes.getMensaje(clave));
     }
 }

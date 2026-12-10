@@ -23,7 +23,6 @@ import ec.com.antenasur.api.ContratosApi.SolicitudDevolucionActa;
 import ec.com.antenasur.api.ContratosApi.SolicitudHabilitacion;
 import ec.com.antenasur.api.ContratosApi.SolicitudPersona;
 import ec.com.antenasur.api.ContratosApi.SolicitudValidacionActa;
-import ec.com.antenasur.dto.ConsultaMovilDTO.Elector;
 import ec.com.antenasur.exception.IglesiaPersonaException;
 import ec.com.antenasur.exception.NegocioException;
 import ec.com.antenasur.model.tec.Proceso;
@@ -67,9 +66,10 @@ public class TribunalRecurso {
     @GET
     @Path("/presidente/padron")
     public Response padronPresidente() {
-        List<Elector> padron = consultas.padronPresidente();
-        return okONoEncontrado(padron, "SIN_MESA_ASIGNADA",
-                "No tiene una mesa asignada como Presidente en el proceso electoral activo.");
+        // El padrón (datos personales) ya no se entrega al Presidente en la App: se consulta el
+        // padrón impreso de la mesa. Se responde 403 explícito para las Apps 1.0.x que aún lo piden.
+        return AutenticacionRecurso.error(Response.Status.FORBIDDEN, "SIN_PERMISO",
+                "El padr\u00f3n de la mesa no est\u00e1 disponible en la App: use el padr\u00f3n impreso de la mesa.");
     }
 
     @GET
@@ -276,7 +276,10 @@ public class TribunalRecurso {
             return AutenticacionRecurso.error(Response.Status.BAD_REQUEST, "COTEJO_REQUERIDO",
                     "Confirme que el acta física coincide con lo registrado.");
         }
-        return revisarActa(() -> gestion.validarActaFisica(mesaId), mesaId, "VALIDA ACTA FISICA SIN CAMBIOS", null);
+        // Con diferencia de papeletas TEC exige el motivo y lo deja en la bitácora (JUSTIFICA_CUADRE_PAPELETAS).
+        return revisarActa(() -> gestion.validarActaFisica(mesaId, solicitud.getMotivoCuadre(),
+                solicitud.getDetalleCuadre(), peticion != null ? peticion.getRemoteAddr() : null), mesaId,
+                "VALIDA ACTA FISICA SIN CAMBIOS", solicitud.getMotivoCuadre());
     }
 
     /** Observa o rechaza el acta física con un motivo: la mesa vuelve al Presidente. */

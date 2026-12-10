@@ -1,8 +1,12 @@
 package ec.com.antenasur.security.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.Date;
 
 import org.junit.jupiter.api.Test;
@@ -57,5 +61,21 @@ class ConsultaPublicaRecursoTest {
         Salida r = respuesta(new Resultado(estado, null));
         assertEquals(http, r.http());
         assertEquals(codigo, ((ErrorApi) r.cuerpo()).getCodigo());
+    }
+
+    @Test
+    void laAppConsultaHastaElFinDelSufragioEnHoraDeEcuador() {
+        // Fin del SUFRAGIO del cronograma: 13/12/2026 16H00 de Ecuador (21:00 UTC).
+        OffsetDateTime hasta = ConsultaPublicaRecurso.hasta(Date.from(Instant.parse("2026-12-13T21:00:00Z")));
+        assertEquals(OffsetDateTime.parse("2026-12-13T16:00:00-05:00"), hasta);
+        assertTrue(ConsultaPublicaRecurso.disponible(hasta, Instant.parse("2026-12-13T20:59:59Z")));
+        assertFalse(ConsultaPublicaRecurso.disponible(hasta, Instant.parse("2026-12-13T21:00:00Z")),
+                "al fin del sufragio ya está cerrada");
+    }
+
+    @Test
+    void sinFaseSufragioNoHayLimite() {
+        assertNull(ConsultaPublicaRecurso.hasta((Date) null));
+        assertTrue(ConsultaPublicaRecurso.disponible(null, Instant.parse("2030-01-01T00:00:00Z")));
     }
 }

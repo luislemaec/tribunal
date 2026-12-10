@@ -10,4 +10,12 @@ public class AccesoQrException extends RuntimeException {
 	public AccesoQrException() {
 		super(Constantes.getMensaje("actaQr.error.no.disponible"));
 	}
+
+	/**
+	 * Rechazo con causa concreta. Solo para la emisión del acta parcial, que la
+	 * ejecutan Tribunal o Administrador; el canje público conserva el mensaje genérico.
+	 */
+	public AccesoQrException(String mensaje) {
+		super(mensaje);
+	}
 }

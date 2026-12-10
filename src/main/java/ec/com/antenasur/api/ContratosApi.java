@@ -55,6 +55,12 @@ public final class ContratosApi {
     @NoArgsConstructor
     public static class SolicitudValidacionActa {
         private Boolean cotejoConfirmado;
+        /**
+         * Justificación del Tribunal si las papeletas no cuadran con el padrón: uno de
+         * {@code DetalleMesa.motivosCuadre}; {@code detalleCuadre} es obligatorio con «Otro».
+         */
+        private String motivoCuadre;
+        private String detalleCuadre;
     }
 
     /** {@code estado}: OBSERVADA o RECHAZADA; {@code motivo} obligatorio. */

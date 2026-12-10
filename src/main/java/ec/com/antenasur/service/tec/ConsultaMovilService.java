@@ -1,7 +1,6 @@
 package ec.com.antenasur.service.tec;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -19,7 +18,6 @@ import ec.com.antenasur.dto.ConsultaMovilDTO.AvanceMesa;
 import ec.com.antenasur.dto.ConsultaMovilDTO.FaseEscrutinio;
 import ec.com.antenasur.dto.ProgresoEscrutinioDTO;
 import ec.com.antenasur.dto.ConsultaMovilDTO.DetalleMesa;
-import ec.com.antenasur.dto.ConsultaMovilDTO.Elector;
 import ec.com.antenasur.dto.ConsultaMovilDTO.Iglesia;
 import ec.com.antenasur.dto.ConsultaMovilDTO.Miembro;
 import ec.com.antenasur.dto.ConsultaMovilDTO.MiembroDetalle;
@@ -162,23 +160,6 @@ public class ConsultaMovilService {
                 cabecera != null ? cabecera.getFechaApertura() : null,
                 cabecera != null ? cabecera.getFechaCierre() : null,
                 padronService.contarSufragantesPorMesaYProceso(mesa.getId(), procesoId), junta, resultados);
-    }
-
-    /** Padrón de la mesa del Presidente en el proceso activo, ordenado por nombre. */
-    @RolesAllowed(PRESIDENTE_MESA)
-    public List<Elector> padronPresidente() {
-        ProcesoElectoral proceso = procesoElectoralService.getActivo();
-        MesaDTO mesa = mesaDelPresidente(proceso);
-        if (mesa == null) {
-            return null;
-        }
-        return padronService.listarDTOsPorMesaIdsYProceso(List.of(mesa.getId()), proceso.getId()).stream()
-                .map(p -> new Elector(nombre(p.getIglesiaPersona() != null ? p.getIglesiaPersona().getPersona() : null),
-                        p.getIglesiaPersona() != null && p.getIglesiaPersona().getIglesia() != null
-                                ? p.getIglesiaPersona().getIglesia().getNombre() : null,
-                        p.getSufrago()))
-                .sorted(Comparator.comparing(Elector::getNombre, Comparator.nullsLast(String::compareToIgnoreCase)))
-                .toList();
     }
 
     private MesaDTO mesaDelPresidente(ProcesoElectoral proceso) {
@@ -328,6 +309,8 @@ public class ConsultaMovilService {
                 && estado == EstadoEscrutinio.CERRADO && vigente != null
                 && !ActaFisicaEscrutinioService.VALIDADA.equals(vigente.getEstadoRevision());
 
+        // Con diferencia de papeletas el Tribunal la justifica al validar (misma regla que actaE).
+        boolean justificar = puedeRevisar && cuadre != null && cuadre != 0;
         return new DetalleMesa(ubicacion(mesa), estado.name(), electores,
                 cabecera != null ? cabecera.getFechaApertura() : null, cabecera != null ? cabecera.getFechaCierre() : null,
                 junta, conteo,
@@ -336,7 +319,9 @@ public class ConsultaMovilService {
                 cabecera != null ? cabecera.getTotalVotosBlancos() : null,
                 cabecera != null ? cabecera.getTotalVotosNulos() : null,
                 cuadre, cabecera != null ? cabecera.getObservacionConteo() : null, acta, puedeRevisar,
-                fase(estado, cabecera != null && cabecera.getFechaApertura() != null, revision(vigente)));
+                fase(estado, cabecera != null && cabecera.getFechaApertura() != null, revision(vigente)),
+                justificar ? EscrutinioService.motivosCuadre() : List.of(),
+                justificar ? EscrutinioService.MOTIVO_CUADRE_OTRO : null);
     }
 
     /**

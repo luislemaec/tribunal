@@ -95,6 +95,16 @@ de un solo uso, vence a los 10 minutos y exige al menos 1,5 s entre emitirlo y u
 consultas por minuto por IP y 20 por segundo en total (`tec.consulta.*`), caché de 60 s por
 cédula y `limit_req` en Nginx. La bitácora registra solo el bloqueo por abuso.
 
+**Disponible en la App solo hasta el fin del sufragio**: la fecha y hora de fin de la fase
+SUFRAGIO activa del cronograma del proceso activo (se relee cada 60 s; sin esa fase no hay
+límite). Después de esa hora el desafío y la consulta responden 403 `CONSULTA_CERRADA` con el
+mensaje para el usuario. La página web `consultar.jsf` no tiene este límite.
+
+### `GET /publico/lugar-votacion/disponibilidad` (público)
+
+200 `{"disponible":true,"hasta":"2026-12-13T16:00-05:00","mensaje":"…"}` (caché 60 s). La App
+deshabilita «Consultar lugar de votación» con `disponible`; `hasta` y `mensaje` son null sin fase SUFRAGIO.
+
 ### `GET /publico/lugar-votacion/desafio` (público)
 
 200 `{"algoritmo":"SHA-256","challenge":"…","salt":"…?expires=…&t=…","firma":"…","maximo":30000}`.
@@ -108,7 +118,7 @@ Cuerpo: `{"cedula":"0600000000","challenge":"…","salt":"…","firma":"…","nu
   (`fechaSufragio` es `null` si la fase SUFRAGIO no está configurada).
 - 200 `{"estado":"NO_ENCONTRADO","mensaje":"…"}` o `{"estado":"SIN_PROCESO","mensaje":"…"}`.
 - 400 `CEDULA_INVALIDA` o `VERIFICACION_FALLIDA` (desafío inválido, usado, vencido o enviado
-  demasiado pronto: pedir uno nuevo), 429 `DEMASIADAS_CONSULTAS`, 503 `SERVICIO_OCUPADO`.
+  demasiado pronto: pedir uno nuevo), 429 `DEMASIADAS_CONSULTAS`, 503 `SERVICIO_OCUPADO`, 403 `CONSULTA_CERRADA` (terminó el sufragio).
 
 ### `GET /publico/app/version` (público)
 
@@ -128,7 +138,7 @@ Los roles sin funciones en la V1 (Tecnico, Gerencial, Supervisor, Superadministr
 | Endpoint | Roles | Respuesta |
 |---|---|---|
 | `GET /tribunal/presidente/mesa` | Presidente-mesa | Proceso, ubicación, estado del escrutinio, electores, junta; `resultados` solo con la mesa `CERRADO`. 404 `SIN_MESA_ASIGNADA` |
-| `GET /tribunal/presidente/padron` | Presidente-mesa | `[{nombre, iglesia, sufrago}]` de su mesa. 404 `SIN_MESA_ASIGNADA` |
+| `GET /tribunal/presidente/padron` | — | Retirado: siempre 403 `SIN_PERMISO` (el padrón con datos personales no se entrega en la App; el presidente usa el padrón impreso). Se mantiene la ruta para responder con mensaje claro a las Apps 1.0.x |
 | `GET /tribunal/iglesia` | IglesiaAdmin | Datos de su iglesia, resumen de miembros y `permiteEdicion` (el cronograma permite cambiar la habilitación). 404 `SIN_IGLESIA_ASIGNADA` |
 | `GET /tribunal/iglesia/miembros?busqueda=&habilitado=&revisado=&pagina=0&tamano=30` | IglesiaAdmin | `revisado=false`: pendientes de revisión (misma regla que el resumen). `{total, pagina, tamano, elementos:[{id, nombre, sexo, habilitado, revisado}]}` (máx. 100 por página) |
 | `PUT /tribunal/iglesia/miembros/{id}/habilitacion` | IglesiaAdmin | Cuerpo `{habilitado: true\|false}` → 200 con el miembro. Ver abajo |
@@ -139,9 +149,9 @@ Los roles sin funciones en la V1 (Tecnico, Gerencial, Supervisor, Superadministr
 | `GET /tribunal/proceso/resumen` | Administrador, Tribunal | Totales y `alertas` [{texto, cantidad, severidad}] del dashboard web. 404 `SIN_PROCESO_ACTIVO` |
 | `GET /tribunal/proceso/mesas` | Administrador, Tribunal | `[{ubicacion:{mesaId, mesa, recinto, parroquia, canton}, estado, juntaRegistrada, fase}]`. Mismas mesas que la tabla de actaE: con padrón en el proceso o con escrutinio iniciado |
 | `GET /tribunal/proceso/resultados` | Administrador, Tribunal | Consolidado de mesas cerradas (misma caché que la página de resultados) |
-| `GET /tribunal/proceso/mesas/{mesaId}` | Administrador, Tribunal | Detalle: junta, estado, conteo por categoría, totales, cuadre, acta física vigente, `puedeRevisarActa` y `fase`. 404 `MESA_NO_ENCONTRADA` |
+| `GET /tribunal/proceso/mesas/{mesaId}` | Administrador, Tribunal | Detalle: junta, estado, conteo por categoría, totales, cuadre, acta física vigente, `puedeRevisarActa`, `fase` y, si hay que justificar papeletas, `motivosCuadre` y `motivoCuadreConDetalle`. 404 `MESA_NO_ENCONTRADA` |
 | `GET /tribunal/proceso/mesas/{mesaId}/acta-fisica` | Administrador, Tribunal | Foto JPEG del acta física vigente (auditada). 404 `ACTA_NO_DISPONIBLE` |
-| `POST /tribunal/proceso/mesas/{mesaId}/acta-fisica/validacion` | Tribunal | `{cotejoConfirmado: true}` → datos oficiales (VALIDADA). Ver abajo |
+| `POST /tribunal/proceso/mesas/{mesaId}/acta-fisica/validacion` | Tribunal | `{cotejoConfirmado: true, motivoCuadre?, detalleCuadre?}` → datos oficiales (VALIDADA); el motivo es obligatorio si `cuadre` ≠ 0. Ver abajo |
 | `POST /tribunal/proceso/mesas/{mesaId}/acta-fisica/devolucion` | Tribunal | `{estado: OBSERVADA|RECHAZADA, motivo}` → la mesa vuelve a REABIERTO. Ver abajo |
 
 Las respuestas no incluyen cédulas, correos ni datos de contacto.
@@ -266,8 +276,10 @@ votos entre 0 y 100 000. Cada paso se registra en la bitácora (`APERTURA MESA`,
 
 Cuadre de papeletas: el kit es un sobre físico y TEC no sabe cuántas papeletas trae, así que una
 diferencia (`cuadre` ≠ 0) no bloquea al Presidente ni le pide nada. El Tribunal la justifica al
-validar el acta en la web (motivo y detalle); `POST …/acta-fisica/validacion` de la App responde
-409 `REGLA_ESCRUTINIO` en esas mesas hasta validarlas desde la web.
+validar el acta, en la web o en la App: el detalle de la mesa trae `motivosCuadre` (vacío si
+cuadra) y `POST …/acta-fisica/validacion` recibe `motivoCuadre` (y `detalleCuadre` con
+`motivoCuadreConDetalle`, «Otro»). Sin motivo responde 409 `REGLA_REVISION` con el mensaje de TEC.
+Queda en la bitácora como `JUSTIFICA_CUADRE_PAPELETAS`, igual que en la web.
 
 Todas responden 200 con el acta actualizada. Errores: 409 `REGLA_ESCRUTINIO` (regla de
 negocio, con el mensaje de TEC), 400 `SOLICITUD_INVALIDA` (categoría repetida o sin votos),
