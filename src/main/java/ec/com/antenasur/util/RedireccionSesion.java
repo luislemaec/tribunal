@@ -14,6 +14,11 @@ public final class RedireccionSesion {
         redirigir(request, response, "/login.jsf");
     }
 
+    /** Login con aviso de formulario vencido (LoginController muestra el mensaje). */
+    public static void loginVencido(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        redirigir(request, response, "/login.jsf?vencida=1");
+    }
+
     public static void permisos(HttpServletRequest request, HttpServletResponse response) throws IOException {
         redirigir(request, response, "/errors/permisos.jsf");
     }

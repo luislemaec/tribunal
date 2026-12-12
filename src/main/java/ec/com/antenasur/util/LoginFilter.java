@@ -63,10 +63,13 @@ public class LoginFilter implements Filter {
 			return;
 
 		var sesion = req.getSession(false);
-		// Un POST de login de una sesion destruida tampoco debe restaurar su ViewState.
+		// Un POST de login de una sesion destruida tampoco debe restaurar su ViewState. Ocurre
+		// cuando el formulario quedo abierto mas que la sesion (15 min) o tras reiniciar el
+		// servidor: las credenciales se descartan, asi que se avisa en vez de volver en silencio.
 		if (sesion == null && "POST".equals(req.getMethod())
 				&& LoginFilterExcluder.getInstance(req.getContextPath()).esLogin(req.getRequestURI())) {
-			RedireccionSesion.login(req, (jakarta.servlet.http.HttpServletResponse) response);
+			LOG.info("Login descartado: el formulario llego sin sesion vigente (formulario vencido)");
+			RedireccionSesion.loginVencido(req, (jakarta.servlet.http.HttpServletResponse) response);
 			return;
 		}
 

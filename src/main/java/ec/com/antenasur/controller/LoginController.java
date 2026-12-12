@@ -97,6 +97,17 @@ public class LoginController implements Serializable {
     @Getter
     private String prefijoRoles;
 
+    /** Segundos que un segundo envío del login espera a que termine el primero. */
+    private static final long ESPERA_TURNO_LOGIN_SEGUNDOS = 30;
+
+    /**
+     * Roles con perfil en la aplicación web: los que admite
+     * UsuarioService#cargarContextoUsuarioAutenticado. Un usuario sin ninguno se
+     * autentica en Elytron pero no puede cargar su contexto.
+     */
+    private static final List<String> ROLES_PERFIL_WEB = List.of("SITEC-Administrador", "SITEC-Tribunal",
+            "SITEC-IglesiaAdmin", "SITEC-Presidente-mesa");
+
     @PostConstruct
     private void init() {
         try {
@@ -125,9 +136,19 @@ public class LoginController implements Serializable {
                     && "1".equals(JsfUtil.getRequestParameter("expirado"))) {
                 JsfUtil.addWarningMessageFromBundle("msg.session.expired");
             }
+            // El formulario estuvo abierto más que la sesión: LoginFilter descartó el POST.
+            if (!FacesContext.getCurrentInstance().isPostback()
+                    && "1".equals(JsfUtil.getRequestParameter("vencida"))) {
+                JsfUtil.addWarningMessageFromBundle("msg.login.formulario.vencido");
+            }
         } catch (Exception e) {
             log.error("Error en init() de LoginController", e);
         }
+    }
+
+    /** f:viewAction de login.xhtml: solo fuerza la creación del bean, init() hace el trabajo. */
+    public void cargarVista() {
+        // Sin acción: ver init().
     }
 
     public void login() {
@@ -138,11 +159,17 @@ public class LoginController implements Serializable {
             return;
         }
         HttpServletRequest request = JsfUtil.getRequest();
-        if (!iniciarAutenticacion(request)) {
+        if (!tomarTurnoLogin()) {
             return;
         }
 
         try {
+            // Segundo envío del formulario: el primero ya autenticó esta sesión. Se lleva al
+            // usuario a su destino; antes se ignoraba y volvía a mostrarse el login.
+            if (loginBean.isLoggedIn() && request.getUserPrincipal() != null) {
+                redirigirSesionYaAutenticada();
+                return;
+            }
             inicializarAuditoriaAcceso();
             try {
                 autenticarEnContenedor(request);
@@ -150,6 +177,12 @@ public class LoginController implements Serializable {
                 // Solo request.login() puede convertir el error en credenciales inválidas.
                 registrarErrorLogin(e);
                 guardarAuditoriaAcceso();
+                return;
+            }
+
+            if (!tienePerfilWeb(request)) {
+                cerrarAutenticacionIncompleta(request);
+                registrarSinPerfilWeb();
                 return;
             }
 
@@ -163,34 +196,73 @@ public class LoginController implements Serializable {
                 prepararSesionAutenticada(request);
                 guardarAuditoriaAcceso();
             } catch (Throwable e) {
-                registrarErrorPosteriorAutenticacion(e);
+                registrarErrorPosteriorAutenticacion(request, e);
                 return;
             }
 
             try {
                 redireccionarDespuesDeLogin();
             } catch (Throwable e) {
-                registrarErrorRedireccion(e);
+                registrarErrorRedireccion(request, e);
             }
         } finally {
-            loginBean.setAutenticacionEnCurso(false);
+            loginBean.liberarTurnoLogin();
             log.info("=== LOGIN END ===");
         }
     }
 
-    private boolean iniciarAutenticacion(HttpServletRequest request) {
-        synchronized (loginBean) {
-            if (loginBean.isAutenticacionEnCurso()) {
-                log.warn("Se ignoró un segundo envío de login para '{}': autenticación en curso", loginBean.getUserName());
-                return false;
+    /**
+     * Un solo login a la vez por sesión: si llega un segundo envío mientras el primero
+     * sigue en curso, espera a que termine para decidir con su resultado.
+     */
+    private boolean tomarTurnoLogin() {
+        try {
+            if (loginBean.esperarTurnoLogin(ESPERA_TURNO_LOGIN_SEGUNDOS)) {
+                return true;
             }
-            if (loginBean.isLoggedIn() && request.getUserPrincipal() != null) {
-                log.warn("Se ignoró un segundo envío de login para '{}' ya autenticado", loginBean.getUserName());
-                return false;
-            }
-            loginBean.setAutenticacionEnCurso(true);
-            return true;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
+        log.warn("Login de '{}' sin turno tras {} s: otro envío de la misma sesión sigue en curso",
+                loginBean.getUserName(), ESPERA_TURNO_LOGIN_SEGUNDOS);
+        loginBean.setPassword(null);
+        JsfUtil.addWarningMessageFromBundle("msg.login.en.proceso");
+        return false;
+    }
+
+    private void redirigirSesionYaAutenticada() {
+        loginBean.setPassword(null);
+        user = loginBean.getUsuario();
+        prefijoRoles = (String) JsfUtil.getProperty("roles.sitec", true);
+        String destino = Boolean.TRUE.equals(user.getPermanente()) ? resolverDestinoUsuarioPermanente()
+                : "/cambioClave.jsf";
+        log.info("Segundo envío de login para '{}': la sesión ya está autenticada; se redirige a {}",
+                user.getUsername(), destino);
+        try {
+            JsfUtil.redirect(destino);
+        } catch (Exception e) {
+            log.error("No se pudo redirigir la sesión ya autenticada de '{}'", user.getUsername(), e);
+            JsfUtil.addErrorMessageFromBundle("msg.login.postauth.error");
+        }
+    }
+
+    private boolean tienePerfilWeb(HttpServletRequest request) {
+        for (String rol : ROLES_PERFIL_WEB) {
+            if (request.isUserInRole(rol)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Autenticado en Elytron, pero sin un rol con perfil web (p. ej., solo Técnico o Analista). */
+    private void registrarSinPerfilWeb() {
+        log.warn("Login rechazado para '{}': autenticado, pero sin un rol con perfil web ({})",
+                loginBean.getUserName(), ROLES_PERFIL_WEB);
+        JsfUtil.addErrorMessageFromBundle("msg.login.sin.perfil");
+        loginBean.descartarIngresoIncompleto();
+        accessAuditory.setStatus(false);
+        guardarAuditoriaAcceso();
     }
 
 
@@ -320,17 +392,41 @@ public class LoginController implements Serializable {
         accessAuditory.setStatus(false);
     }
 
-    private void registrarErrorPosteriorAutenticacion(Throwable e) {
+    private void registrarErrorPosteriorAutenticacion(HttpServletRequest request, Throwable e) {
         log.error("Autenticación correcta, pero falló una operación posterior para usuario '{}'",
                 loginBean.getUserName(), e);
+        cerrarIngresoIncompleto(request);
         JsfUtil.addErrorMessageFromBundle("msg.login.postauth.error");
     }
 
-    private void registrarErrorRedireccion(Throwable e) {
+    private void registrarErrorRedireccion(HttpServletRequest request, Throwable e) {
         log.error("La autenticación fue correcta, pero no se pudo completar la redirección para usuario '{}'",
                 loginBean.getUserName(), e);
+        // Si la redirección ya salió, el usuario está en su destino: no se cierra nada.
         if (!FacesContext.getCurrentInstance().getResponseComplete()) {
+            cerrarIngresoIncompleto(request);
             JsfUtil.addErrorMessageFromBundle("msg.login.postauth.error");
+        }
+    }
+
+    /**
+     * Retira la autenticación de un ingreso que falló después de request.login(): sin esto
+     * la sesión quedaba autenticada en Elytron pero sin contexto de la aplicación, y
+     * LoginFilter devolvía al login en cada página. La sesión HTTP sigue viva para que el
+     * mensaje se muestre en la misma respuesta.
+     */
+    private void cerrarIngresoIncompleto(HttpServletRequest request) {
+        cerrarAutenticacionIncompleta(request);
+        try {
+            loginBean.descartarIngresoIncompleto();
+            HttpSession sesion = request.getSession(false);
+            if (sesion != null) {
+                sesionesWebEnLinea.quitar(sesion);
+                sesion.removeAttribute("loginBean");
+                sesion.removeAttribute("listaPermisos");
+            }
+        } catch (RuntimeException limpieza) {
+            log.error("No se pudo limpiar el ingreso incompleto de '{}'", loginBean.getUserName(), limpieza);
         }
     }
 
@@ -353,14 +449,14 @@ public class LoginController implements Serializable {
     public void fillMenuModel() throws Throwable {
         String mnemonic = (String) JsfUtil.getProperty("roles.mnemonic", true);
         List<MenuVO> menus = autorizacionMenu.menusActuales();
+        // Sin menú no hay páginas permitidas: el ingreso no se completa. LoginController lo
+        // cierra y lo informa en el login (antes se cerraba la sesión y el mensaje se perdía
+        // en la redirección).
+        if (menus == null) {
+            throw new IllegalStateException("Sin menú autorizado para los roles del usuario");
+        }
 
         JsfUtil.cargarObjetoSession("listaPermisos", menuService.extraerPaginasPermitidas(menus));
-
-        if (menus == null) {
-            JsfUtil.addErrorMessage("Error al generar el menú con los roles de Usuario");
-            loginBean.logout();
-            return;
-        }
 
         menuModel = new DefaultMenuModel();
         ec.com.antenasur.model.Menu parentMenu = menuService.findByMenuName(mnemonic);

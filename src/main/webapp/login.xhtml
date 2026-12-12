@@ -4,6 +4,11 @@
       xmlns:ui="jakarta.faces.facelets"
       xmlns:p="http://primefaces.org/ui"
       xmlns:f="jakarta.faces.core">
+    <!-- Instancia LoginController en cada GET del login: su init() redirige a quien ya tiene
+         la sesión iniciada y muestra los avisos de sesión expirada o formulario vencido. -->
+    <f:metadata>
+        <f:viewAction action="#{loginController.cargarVista}"/>
+    </f:metadata>
     <h:head>
         <f:facet name="first">
             <meta http-equiv="X-UA-Compatible" content="IE=edge" />
@@ -26,7 +31,9 @@
         </div>
         <div class="login-image">
             <div class="login-panel">                
-                <h:form id="frmLogin">
+                <!-- Un solo envío por carga: un segundo POST (doble clic o Enter + clic) hacía que el
+                     navegador descartara la redirección del primero y mostrara de nuevo el login. -->
+                <h:form id="frmLogin" onsubmit="return TecLogin.enviar(this);">
                     <p:growl id="growlLogin" showDetail="true" showSummary="false"></p:growl>
                     <p:graphicImage name="images/ecuador-orange-logo.png" library="ecuador-layout"/>
                     <div class="col-12 md:col-12 lg:col-12">
@@ -59,6 +66,46 @@
                 </h:form>
             </div>
         </div>               
+
+        <script>
+            var TecLogin = (function () {
+                function boton(form) {
+                    return form ? form.querySelector('button[type=submit]') : null;
+                }
+                function habilitar() {
+                    var form = document.getElementById('frmLogin');
+                    if (!form) {
+                        return;
+                    }
+                    form.removeAttribute('data-enviando');
+                    var b = boton(form);
+                    if (b) {
+                        b.disabled = false;
+                        b.classList.remove('ui-state-disabled');
+                    }
+                }
+                // Al volver con el botón Atrás (bfcache) la página conserva el estado de envío.
+                window.addEventListener('pageshow', habilitar);
+                return {
+                    enviar: function (form) {
+                        if (form.getAttribute('data-enviando')) {
+                            return false;
+                        }
+                        form.setAttribute('data-enviando', '1');
+                        // Se deshabilita después del envío para que el nombre del botón viaje en el
+                        // POST (sin él, JSF no ejecuta loginController.login()).
+                        window.setTimeout(function () {
+                            var b = boton(form);
+                            if (b) {
+                                b.disabled = true;
+                                b.classList.add('ui-state-disabled');
+                            }
+                        }, 0);
+                        return true;
+                    }
+                };
+            }());
+        </script>
 
         <h:outputStylesheet name="css/primeflex.min.css" library="ecuador-layout" />
         <h:outputStylesheet name="css/layout-#{guestPreferences.theme}.css" library="ecuador-layout" />

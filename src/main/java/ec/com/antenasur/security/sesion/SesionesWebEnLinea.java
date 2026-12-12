@@ -39,7 +39,7 @@ public class SesionesWebEnLinea {
         sesiones.put(token, new SesionWeb(usuario, Instant.now()));
     }
 
-    void quitar(HttpSession sesion) {
+    public void quitar(HttpSession sesion) {
         Object token = sesion == null ? null : sesion.getAttribute(ATRIBUTO);
         if (token instanceof String t) {
             sesiones.remove(t);

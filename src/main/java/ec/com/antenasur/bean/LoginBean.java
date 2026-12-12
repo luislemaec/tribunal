@@ -72,10 +72,12 @@ public class LoginBean implements Serializable {
         return correo.endsWith("@gmail.com") || correo.endsWith("@googlemail.com");
     }
 
-    /** Guarda de sesión contra envíos concurrentes del formulario de login. */
-    @Setter
-    @Getter
-    private boolean autenticacionEnCurso;
+    /**
+     * Turno de login de la sesión: un segundo envío del formulario (doble clic, Enter +
+     * clic) espera a que termine el primero en vez de procesarse en paralelo, y luego
+     * LoginController lo redirige según el resultado. Se toma y se libera en el mismo hilo.
+     */
+    private final java.util.concurrent.locks.ReentrantLock turnoLogin = new java.util.concurrent.locks.ReentrantLock();
 
     @Setter
     @Getter
@@ -190,7 +192,6 @@ public class LoginBean implements Serializable {
         usuario = null;
         roles = null;
         loggedIn = false;
-        autenticacionEnCurso = false;
         internalUsuario = false;
         tiempoSession = 0;
         menuModel = null;
@@ -271,6 +272,25 @@ public class LoginBean implements Serializable {
 
     public void setContent(Map<String, Object> content) {
         this.content = content;
+    }
+
+    /** Espera el turno de login hasta {@code segundos}; false si otro envío lo sigue ocupando. */
+    public boolean esperarTurnoLogin(long segundos) throws InterruptedException {
+        return turnoLogin.tryLock(segundos, java.util.concurrent.TimeUnit.SECONDS);
+    }
+
+    public void liberarTurnoLogin() {
+        if (turnoLogin.isHeldByCurrentThread()) {
+            turnoLogin.unlock();
+        }
+    }
+
+    /**
+     * Descarta el contexto de un ingreso que no se completó (falló después de
+     * request.login()). La sesión HTTP sigue viva para mostrar el mensaje en el login.
+     */
+    public void descartarIngresoIncompleto() {
+        limpiarEstadoAutenticacion();
     }
 
     public void inicializarMenuAutorizado(MenuModel menuAutorizado) {
