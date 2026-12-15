@@ -39,6 +39,7 @@ import ec.com.antenasur.util.Constantes;
 @Stateless
 @DeclareRoles({ "SITEC-Administrador", "SITEC-Tribunal", "SITEC-IglesiaAdmin", "SITEC-Presidente-mesa" })
 @RolesAllowed({ "SITEC-Administrador", "SITEC-Tribunal", "SITEC-IglesiaAdmin", "SITEC-Presidente-mesa" })
+@jakarta.interceptor.Interceptors(ProcesoAbiertoInterceptor.class)
 public class GestionPadronService {
     @Inject private GestionPadronFacade facade;
     @Inject private ProcesoService procesoService;
@@ -155,6 +156,7 @@ public class GestionPadronService {
         return proceso;
     }
 
+    @RequiereProcesoAbierto
     public int asignarIglesia(Integer proceso, Integer recinto, Integer mesa, Integer iglesia) {
         return asignarIglesia(proceso, recinto, mesa, iglesia, false);
     }
@@ -163,6 +165,7 @@ public class GestionPadronService {
      * @param permitirOtrosCantones la opción «Mostrar iglesias de otros cantones» está activa: admite una
      *        iglesia de otro cantón de la misma provincia (ubicacionPermitida); la bitácora lo registra.
      */
+    @RequiereProcesoAbierto
     public int asignarIglesia(Integer proceso, Integer recinto, Integer mesa, Integer iglesia,
             boolean permitirOtrosCantones) {
         validarContexto(proceso, recinto, mesa);
@@ -193,6 +196,7 @@ public class GestionPadronService {
         return "; Cantón de la iglesia: " + texto(cantonIglesia.getName()) + " (otro cantón)";
     }
 
+    @RequiereProcesoAbierto
     public int retirarIglesia(Integer proceso, Integer recinto, Integer mesa, Integer iglesia) {
         validarContexto(proceso, recinto, mesa);
         if (iglesia == null) error("seleccion");
@@ -205,6 +209,7 @@ public class GestionPadronService {
     }
 
     /** Asigna una selección de miembros a la mesa y deja una entrada de bitácora con el resumen. */
+    @RequiereProcesoAbierto
     public List<Padron> asignar(Integer procesoId, Integer recintoId, Integer mesaId, Integer iglesiaId, List<Integer> ids) {
         List<Padron> registros = asignarRegistros(procesoId, recintoId, mesaId, iglesiaId, ids);
         registrarBitacora("ASIGNA_PADRON", registros, registros.size());
@@ -310,6 +315,7 @@ public class GestionPadronService {
     }
 
     /** Retira una selección de empadronados y deja una entrada de bitácora con el resumen. */
+    @RequiereProcesoAbierto
     public int retirar(Integer proceso, Integer recinto, Integer mesa, List<Integer> ids) {
         List<Padron> retirados = retirarRegistros(proceso, recinto, mesa, ids);
         registrarBitacora("RETIRA_PADRON", retirados, retirados.size());

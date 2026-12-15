@@ -30,6 +30,8 @@ public class ResultadoPublicoJsonServlet extends HttpServlet {
 
     private static final long serialVersionUID = 1L;
     private static final int CACHE_SECONDS = 15;
+    /** Proceso cerrado: los resultados son finales y el navegador puede reutilizarlos más tiempo. */
+    private static final int CACHE_SECONDS_PROCESO_CERRADO = 300;
     private static final Set<String> ALLOWED_ORIGINS = new HashSet<>(Arrays.asList(
             "https://resultados.conpociiech.org",
             "http://resultados.conpociiech.org",
@@ -46,17 +48,18 @@ public class ResultadoPublicoJsonServlet extends HttpServlet {
         ResultadoPublicoSnapshotDTO snapshot = resultadosPublicosCacheService.obtenerSnapshot();
         String datos = datosJson(snapshot);
         String etag = construirEtag(datos);
+        int cacheSegundos = snapshot.isProcesoCerrado() ? CACHE_SECONDS_PROCESO_CERRADO : CACHE_SECONDS;
         if (etag.equals(request.getHeader("If-None-Match"))) {
             response.setStatus(HttpServletResponse.SC_NOT_MODIFIED);
             aplicarHeadersCors(request, response);
-            aplicarHeadersCache(response, etag);
+            aplicarHeadersCache(response, etag, cacheSegundos);
             return;
         }
 
         response.setCharacterEncoding("UTF-8");
         response.setContentType("application/json;charset=UTF-8");
         aplicarHeadersCors(request, response);
-        aplicarHeadersCache(response, etag);
+        aplicarHeadersCache(response, etag, cacheSegundos);
         try (PrintWriter writer = response.getWriter()) {
             writer.write(toJson(snapshot, datos));
         }
@@ -79,10 +82,10 @@ public class ResultadoPublicoJsonServlet extends HttpServlet {
         }
     }
 
-    private void aplicarHeadersCache(HttpServletResponse response, String etag) {
-        response.setHeader("Cache-Control", "public, max-age=" + CACHE_SECONDS + ", stale-while-revalidate=30");
+    private void aplicarHeadersCache(HttpServletResponse response, String etag, int cacheSegundos) {
+        response.setHeader("Cache-Control", "public, max-age=" + cacheSegundos + ", stale-while-revalidate=30");
         response.setHeader("ETag", etag);
-        response.setDateHeader("Expires", System.currentTimeMillis() + (CACHE_SECONDS * 1000L));
+        response.setDateHeader("Expires", System.currentTimeMillis() + (cacheSegundos * 1000L));
         response.setHeader("X-Content-Type-Options", "nosniff");
     }
 
@@ -124,8 +127,12 @@ public class ResultadoPublicoJsonServlet extends HttpServlet {
         json.append("\"publication\":{");
         json.append("\"available\":").append(publicado).append(',');
         json.append("\"votingStart\":\"").append(formatearFechaIso(snapshot.getInicioSufragio())).append("\",");
-        json.append("\"votingEnd\":\"").append(formatearFechaIso(snapshot.getFinSufragio())).append("\"");
+        json.append("\"votingEnd\":\"").append(formatearFechaIso(snapshot.getFinSufragio())).append("\",");
+        // Proceso cerrado por el Tribunal: resultados finales; la página deja de actualizarse sola.
+        json.append("\"final\":").append(snapshot.isProcesoCerrado()).append(',');
+        json.append("\"closedAt\":\"").append(formatearFechaIso(snapshot.getFechaCierre())).append("\"");
         json.append("},");
+        agregarResultadosFinales(json, snapshot);
         if (!publicado) {
             json.append("\"summary\":{\"totalMesas\":").append(snapshot.getTotalMesasProceso())
                     .append(",\"mesasCerradas\":0,\"mesasPendientes\":").append(snapshot.getTotalMesasProceso())
@@ -203,6 +210,42 @@ public class ResultadoPublicoJsonServlet extends HttpServlet {
         json.append(']');
         json.append('}');
         return json.toString();
+    }
+
+    /**
+     * {@code "finalResults"}: con el proceso cerrado, lista proclamada, resolución del empate,
+     * candidatos electos y mesas no computadas; null mientras el proceso siga abierto.
+     */
+    private void agregarResultadosFinales(StringBuilder json, ResultadoPublicoSnapshotDTO snapshot) {
+        if (!snapshot.isProcesoCerrado()) {
+            json.append("\"finalResults\":null,");
+            return;
+        }
+        json.append("\"finalResults\":{");
+        if (snapshot.getListaProclamadaNumero() != null || snapshot.getListaProclamadaNombre() != null) {
+            json.append("\"proclaimed\":{\"number\":\"").append(escaparJson(snapshot.getListaProclamadaNumero()))
+                    .append("\",\"listName\":\"").append(escaparJson(snapshot.getListaProclamadaNombre()))
+                    .append("\",\"tieResolution\":\"").append(escaparJson(snapshot.getResolucionEmpate())).append("\"},");
+        } else {
+            json.append("\"proclaimed\":null,");
+        }
+        json.append("\"elected\":[");
+        for (int i = 0; i < snapshot.getElectos().size(); i++) {
+            var electo = snapshot.getElectos().get(i);
+            json.append(i > 0 ? "," : "").append("{\"position\":\"").append(escaparJson(electo.getDignidad()))
+                    .append("\",\"name\":\"").append(escaparJson(electo.getNombre()))
+                    .append("\",\"church\":\"").append(escaparJson(electo.getIglesia())).append("\"}");
+        }
+        json.append("],\"notComputed\":[");
+        for (int i = 0; i < snapshot.getMesasNoComputadas().size(); i++) {
+            var mesa = snapshot.getMesasNoComputadas().get(i);
+            json.append(i > 0 ? "," : "").append("{\"canton\":\"").append(escaparJson(mesa.getCanton()))
+                    .append("\",\"parroquia\":\"").append(escaparJson(mesa.getParroquia()))
+                    .append("\",\"recinto\":\"").append(escaparJson(mesa.getRecinto()))
+                    .append("\",\"mesa\":\"").append(escaparJson(mesa.getMesa()))
+                    .append("\",\"reason\":\"").append(escaparJson(mesa.getMotivo())).append("\"}");
+        }
+        json.append("]},");
     }
 
     private String toNumero(BigDecimal numero) {

@@ -37,9 +37,16 @@
                     <dt>Última actualización</dt>
                     <dd id="updatedAt" aria-live="polite">--</dd>
                 </div>
-                <div class="refresh-meta">
-                    <span id="loaderDot" class="loader-dot" aria-hidden="true"></span>
-                    <span id="refreshMeta">Esperando datos</span>
+                <div id="finalNotice" class="final-notice hidden">
+                    <span class="final-badge">Resultados finales</span>
+                    <span id="finalClosedAt"></span>
+                </div>
+                <div class="refresh-row">
+                    <div class="refresh-meta">
+                        <span id="loaderDot" class="loader-dot" aria-hidden="true"></span>
+                        <span id="refreshMeta">Esperando datos</span>
+                    </div>
+                    <button id="refreshButton" class="button button-ghost button-small" type="button">Actualizar</button>
                 </div>
             </dl>
         </section>
@@ -105,6 +112,35 @@
                     </div>
                 </dl>
             </article>
+        </section>
+
+        <!-- Proceso cerrado por el Tribunal: lista proclamada, candidatos electos y mesas no computadas. -->
+        <section id="finalPanel" class="panel final-panel hidden" aria-labelledby="finalTitle">
+            <header class="panel-header">
+                <div>
+                    <h2 id="finalTitle">Lista proclamada</h2>
+                    <p id="proclaimedText"></p>
+                </div>
+            </header>
+            <p id="tieResolution" class="final-tie hidden"></p>
+            <h3 class="final-subtitle">Candidatos electos</h3>
+            <div id="electedWrap" class="table-wrap">
+                <table class="data-table">
+                    <thead><tr><th scope="col">Dignidad</th><th scope="col">Nombre</th><th scope="col">Iglesia</th></tr></thead>
+                    <tbody id="electedBody"></tbody>
+                </table>
+            </div>
+            <div id="emptyElected" class="empty hidden">La lista proclamada no tiene candidatos registrados.</div>
+            <div id="notComputedBlock" class="hidden">
+                <h3 class="final-subtitle">Mesas no computadas</h3>
+                <p class="final-note">El Tribunal declaró estas mesas como no computadas: sus votos no forman parte de los resultados finales.</p>
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead><tr><th scope="col">Cantón</th><th scope="col">Parroquia</th><th scope="col">Recinto</th><th scope="col">Mesa</th><th scope="col">Motivo</th></tr></thead>
+                        <tbody id="notComputedBody"></tbody>
+                    </table>
+                </div>
+            </div>
         </section>
 
         <!-- Zona: recalcula el ganador, el ranking y la tabla. -->
@@ -174,7 +210,6 @@
                     <h2>Resultados por mesa</h2>
                     <p>Votos de cada lista en cada mesa validada. Se resalta la lista más votada de cada mesa.</p>
                 </div>
-                <button id="refreshButton" class="button button-primary" type="button">Actualizar</button>
             </header>
 
             <div class="table-meta">

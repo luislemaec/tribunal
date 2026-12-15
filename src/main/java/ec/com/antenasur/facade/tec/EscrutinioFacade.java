@@ -87,6 +87,39 @@ public class EscrutinioFacade extends AbstractFacade<Escrutinio, Integer> {
     }
 
     /**
+     * Votos oficiales por lista para el cierre del proceso (mismas condiciones que el portal: mesa
+     * CERRADA y acta física VALIDADA). Filas {listaId, numero, nombre, orden de la categoría, votos},
+     * en el orden oficial de las listas.
+     */
+    public List<Object[]> totalesOficialesPorLista(Integer procesoId) {
+        if (procesoId == null) {
+            return java.util.Collections.emptyList();
+        }
+        String sql = "SELECT l.id, l.numero, l.nombre, MIN(c.orden), COALESCE(SUM(e.totalVotos), 0)"
+                + " FROM Escrutinio e"
+                + " JOIN e.categoria c"
+                + " JOIN c.lista l"
+                + " JOIN e.mesa m"
+                + " WHERE e.proceso.id = :procesoId"
+                + " AND e.estado = TRUE"
+                + " AND EXISTS ("
+                + "     SELECT cab.id FROM EscrutinioCabecera cab"
+                + "     WHERE cab.mesa.id = m.id"
+                + "     AND cab.proceso.id = :procesoId"
+                + "     AND cab.estado = TRUE"
+                + "     AND cab.estadoEscrutinio = :estadoCerrado"
+                + " )"
+                + " AND" + EscrutinioCabeceraFacade.existeActaFisicaValidada("m.id")
+                + " GROUP BY l.id, l.numero, l.nombre"
+                + " ORDER BY MIN(c.orden), l.id";
+        TypedQuery<Object[]> query = super.getEntityManager().createQuery(sql, Object[].class);
+        query.setParameter("procesoId", procesoId);
+        query.setParameter("estadoCerrado", EstadoEscrutinio.CERRADO);
+        EscrutinioCabeceraFacade.parametrosActaFisicaValidada(query);
+        return query.getResultList();
+    }
+
+    /**
      * Votos por categoría con las condiciones oficiales (mesa cerrada y acta física VALIDADA del
      * proceso). Con {@code mesaIds} se limita a esas mesas (filtro geográfico de escrutinios);
      * con null abarca todo el proceso, como el portal público.

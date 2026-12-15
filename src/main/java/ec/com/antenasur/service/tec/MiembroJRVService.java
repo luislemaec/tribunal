@@ -42,6 +42,7 @@ import ec.com.antenasur.util.Constantes;
 @Stateless
 @jakarta.annotation.security.PermitAll
 @jakarta.annotation.security.DeclareRoles({ "SITEC-Administrador", "SITEC-Tribunal" })
+@jakarta.interceptor.Interceptors(ProcesoAbiertoInterceptor.class)
 public class MiembroJRVService extends AbstractService<MiembroJRV, Integer, MiembroJRVFacade> {
 
     /** Accion de bitacora de la reapertura (CatalogoActividades la muestra como "Reabrio junta JRV"). */
@@ -60,6 +61,7 @@ public class MiembroJRVService extends AbstractService<MiembroJRV, Integer, Miem
      * que marca la junta como completada, y deja la accion en la bitacora.
      */
     @jakarta.annotation.security.RolesAllowed({ "SITEC-Administrador", "SITEC-Tribunal" })
+    @RequiereProcesoAbierto
     public void reabrirJunta(Integer mesaId, Integer procesoId, String motivo, String ip) {
         if (mesaId == null || procesoId == null) {
             throw new NegocioException("Debe seleccionar una mesa y un proceso electoral activo.");
@@ -148,6 +150,7 @@ public class MiembroJRVService extends AbstractService<MiembroJRV, Integer, Miem
      * desactiva: no tiene sentido un acceso sin responsabilidad. UsuarioService exige
      * Administrador o Tribunal para esa baja.
      */
+    @RequiereProcesoAbierto
     public ResultadoRetiro retirarMiembro(Integer id) {
         MiembroJRV m = id == null ? null : miembroJRVFacade.find(id);
         if (m == null) {
@@ -171,6 +174,7 @@ public class MiembroJRVService extends AbstractService<MiembroJRV, Integer, Miem
         return new ResultadoRetiro(retirado, usuarioService.retirarRolPresidenteMesa(persona, rol), persona.getDocumento());
     }
 
+    @RequiereProcesoAbierto
     public MiembroJRVDTO eliminarPorId(Integer id) {
         if (id == null) return null;
         MiembroJRV m = miembroJRVFacade.find(id);
@@ -191,6 +195,7 @@ public class MiembroJRVService extends AbstractService<MiembroJRV, Integer, Miem
         return resultado;
     }
 
+    @RequiereProcesoAbierto
     public MiembroJRVDTO designarMiembro(Integer iglesiaPersonaId, Integer mesaId, Integer procesoId, Integer cargoId) {
         validarDesignacion(iglesiaPersonaId, mesaId, procesoId, cargoId);
         if (!perteneceAPadronDeMesa(iglesiaPersonaId, mesaId, procesoId)) {
@@ -244,6 +249,7 @@ public class MiembroJRVService extends AbstractService<MiembroJRV, Integer, Miem
      * padrón). Se aplican las demás reglas de la designación. Solo Administrador o Tribunal.
      */
     @jakarta.annotation.security.RolesAllowed({ "SITEC-Administrador", "SITEC-Tribunal" })
+    @RequiereProcesoAbierto
     public MiembroJRVDTO designarMiembroOtraMesa(Integer iglesiaPersonaId, Integer mesaId, Integer procesoId,
             Integer cargoId, boolean condicionAceptada, String ip) {
         validarDesignacion(iglesiaPersonaId, mesaId, procesoId, cargoId);
@@ -382,6 +388,7 @@ public class MiembroJRVService extends AbstractService<MiembroJRV, Integer, Miem
      * Completa la junta: crea o reutiliza la cuenta del Presidente con el rol SITEC-Presidente-mesa
      * y registra su correo (obligatorio). El correo de aviso lo envía el controlador después.
      */
+    @RequiereProcesoAbierto
     public ResultadoCompletar completarJunta(Integer mesaId, Integer procesoId, String correo) {
         if (mesaId == null || procesoId == null) {
             throw new NegocioException("Debe seleccionar una mesa y un proceso electoral activo.");

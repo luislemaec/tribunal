@@ -332,6 +332,14 @@
                                 <include>**/util/ModeloLazyTest.java</include>
                                 <!-- Resultados preliminares: mesas que suman, filtros, ranking y horario -->
                                 <include>**/service/tec/CalculoPreliminaresTest.java</include>
+                                <!-- Cierre del proceso: mesas pendientes/no computadas, ranking y empate -->
+                                <include>**/service/tec/ReglasCierreProcesoTest.java</include>
+                                <include>**/service/tec/PublicacionResultadosTest.java</include>
+                                <include>**/service/tec/DocumentosProcesoCerradoTest.java</include>
+                                <include>**/service/tec/ActaCierreFirmadaTest.java</include>
+                                <include>**/controller/CronogramaSelectorTest.java</include>
+                                <!-- Catálogo de bitácora: firmas excluyentes (incluye las acciones del cierre) -->
+                                <include>**/audit/CatalogoActividadesTest.java</include>
                             </includes>
                         </configuration>
                     </plugin>

@@ -29,6 +29,9 @@ import lombok.extern.slf4j.Slf4j;
  * ({@link DesafioAntiRobot}), campo trampa y tiempo mínimo. Carga: límites por IP y global
  * ({@link LimiteConsultaLugarVotacion}), caché breve por cédula ({@link CacheConsultaLugarVotacion}),
  * página sin sesión e índice por cédula (V13).
+ *
+ * <p>Disponibilidad (web y App): hasta el fin del sufragio o hasta que el Tribunal cierre el proceso,
+ * lo que ocurra primero ({@link #cierreConsulta()}). Vuelve a abrirse sola con el siguiente proceso.
  */
 @Slf4j
 @Stateless
@@ -37,7 +40,7 @@ public class ConsultaLugarVotacionService {
 
     private static final Pattern CEDULA = Pattern.compile("\\d{10}");
 
-    public enum Estado { ENCONTRADO, NO_ENCONTRADO, CEDULA_INVALIDA, LIMITE, OCUPADO, VERIFICACION, SIN_PROCESO }
+    public enum Estado { ENCONTRADO, NO_ENCONTRADO, CEDULA_INVALIDA, LIMITE, OCUPADO, VERIFICACION, SIN_PROCESO, CERRADA }
 
     public record Resultado(Estado estado, LugarVotacionPublicoDTO lugar) {
         static Resultado de(Estado estado) {
@@ -79,10 +82,13 @@ public class ConsultaLugarVotacionService {
     private CacheConsultaLugarVotacion cache;
 
     /**
-     * Orden de las capas: límites (antes de cualquier trabajo), verificación anti-robot y campo
+     * Orden de las capas: disponibilidad (terminado el sufragio no se consulta), límites (antes de cualquier trabajo), verificación anti-robot y campo
      * trampa, formato de la cédula, caché y, por último, la base.
      */
     public Resultado consultar(String cedulaIngresada, String ip, Verificacion verificacion) {
+        if (isCerrada()) {
+            return Resultado.de(Estado.CERRADA);
+        }
         int consultas = limite.registrar(ip);
         if (!LimiteConsultaLugarVotacion.permitida(consultas)) {
             if (LimiteConsultaLugarVotacion.primerRechazo(consultas)) {
@@ -132,7 +138,7 @@ public class ConsultaLugarVotacionService {
         return resultado;
     }
 
-    /** Último fin del SUFRAGIO leído y cuándo (caché de 60 s: el día del sufragio llegan miles de consultas). */
+    /** Último cierre de la consulta leído y cuándo (caché de 60 s: el día del sufragio llegan miles de consultas). */
     private record FinLeido(java.util.Date fin, long leidoEn) {
     }
 
@@ -140,11 +146,11 @@ public class ConsultaLugarVotacionService {
     private static final long VIGENCIA_FIN_MS = 60_000L;
 
     /**
-     * Fin de la fase SUFRAGIO activa del proceso electoral activo (fecha y hora del cronograma), o
-     * null si no hay proceso activo o la fase no está configurada o activa. La App solo permite
-     * consultar el lugar de votación hasta ese momento.
+     * Hasta cuándo se puede consultar: fin de la fase SUFRAGIO activa del proceso activo (cronograma)
+     * o el cierre del proceso por el Tribunal, lo primero. Null = sin límite (no hay proceso activo, o
+     * sigue abierto y sin esa fase).
      */
-    public java.util.Date finSufragioVigente() {
+    public java.util.Date cierreConsulta() {
         FinLeido previo = finLeido;
         long ahora = System.currentTimeMillis();
         if (previo != null && ahora - previo.leidoEn() < VIGENCIA_FIN_MS) {
@@ -153,9 +159,25 @@ public class ConsultaLugarVotacionService {
         var proceso = procesoFacade.getActivo();
         CronogramaFase fase = proceso == null ? null
                 : cronogramaFacade.getFasePorTipo(proceso.getId(), FaseElectoral.SUFRAGIO);
-        java.util.Date fin = fase != null && Boolean.TRUE.equals(fase.getEstado()) ? fase.getFechaFin() : null;
+        java.util.Date fin = primero(
+                fase != null && Boolean.TRUE.equals(fase.getEstado()) ? fase.getFechaFin() : null,
+                proceso != null && proceso.isProcesoCerrado() ? proceso.getFechaCierre() : null);
         finLeido = new FinLeido(fin, ahora);
         return fin;
+    }
+
+    /** Ya pasó {@link #cierreConsulta()}: ni la web ni la App consultan el padrón. */
+    public boolean isCerrada() {
+        java.util.Date fin = cierreConsulta();
+        return fin != null && System.currentTimeMillis() >= fin.getTime();
+    }
+
+    /** La más temprana de las dos fechas; null si faltan ambas. */
+    static java.util.Date primero(java.util.Date a, java.util.Date b) {
+        if (a == null || b == null) {
+            return a == null ? b : a;
+        }
+        return a.before(b) ? a : b;
     }
 
     /** Fecha de la fase SUFRAGIO vigente del proceso, o null si no está configurada. */

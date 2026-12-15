@@ -44,7 +44,27 @@ public class ResultadosPublicosCacheService {
     @Inject
     private CronogramaFaseFacade cronogramaFaseFacade;
 
+    @Inject
+    private ec.com.antenasur.facade.tec.ListaFacade listaFacade;
+
+    @Inject
+    private ec.com.antenasur.facade.tec.CandidatoFacade candidatoFacade;
+
+    @Inject
+    private ec.com.antenasur.facade.tec.MesaNoComputadaFacade mesaNoComputadaFacade;
+
+    @Inject
+    private ec.com.antenasur.facade.tec.EscrutinioCabeceraFacade escrutinioCabeceraFacade;
+
+    /**
+     * Con el proceso cerrado los resultados ya no cambian: la caché se reconstruye solo cada
+     * 10 minutos (por si se reabre el proceso o cambia el proceso activo). El cierre y la
+     * reapertura llaman a {@link #refrescarAhora()} para reflejarse de inmediato.
+     */
+    private static final long INTERVALO_PROCESO_CERRADO_MS = 10L * 60L * 1000L;
+
     private ResultadoPublicoSnapshotDTO snapshot = crearSnapshotVacio();
+    private long ultimaReconstruccionMs;
 
     @PostConstruct
     public void init() {
@@ -54,6 +74,17 @@ public class ResultadosPublicosCacheService {
     @Schedule(hour = "*", minute = "*", second = "0,30", persistent = false)
     @Lock(LockType.WRITE)
     public void refrescarProgramado() {
+        // Con el proceso cerrado, la reconstrucción programada se espacia (los resultados ya no cambian).
+        if (snapshot.isProcesoCerrado()
+                && System.currentTimeMillis() - ultimaReconstruccionMs < INTERVALO_PROCESO_CERRADO_MS) {
+            return;
+        }
+        refrescarSeguro();
+    }
+
+    /** Reconstruye la caché en el acto (cierre o reapertura del proceso). */
+    @Lock(LockType.WRITE)
+    public void refrescarAhora() {
         refrescarSeguro();
     }
 
@@ -65,6 +96,7 @@ public class ResultadosPublicosCacheService {
     private void refrescarSeguro() {
         try {
             snapshot = construirSnapshot();
+            ultimaReconstruccionMs = System.currentTimeMillis();
         } catch (Exception e) {
             log.error("ERROR AL REFRESCAR CACHE DE RESULTADOS PUBLICOS", e);
         }
@@ -79,6 +111,12 @@ public class ResultadosPublicosCacheService {
             return nuevo;
         }
         Integer procesoId = procesoActivo.getId();
+        // Cerrado por el Tribunal: resultados finales (la página deja de actualizarse sola).
+        nuevo.setProcesoCerrado(procesoActivo.isProcesoCerrado());
+        nuevo.setFechaCierre(procesoActivo.isProcesoCerrado() ? procesoActivo.getFechaCierre() : null);
+        if (procesoActivo.isProcesoCerrado()) {
+            completarResultadosFinales(nuevo, procesoActivo);
+        }
         var faseSufragio = cronogramaFaseFacade.getFasePorTipo(procesoId, FaseElectoral.SUFRAGIO);
         if (faseSufragio != null && Boolean.TRUE.equals(faseSufragio.getEstado())) {
             nuevo.setInicioSufragio(faseSufragio.getFechaInicio());
@@ -120,6 +158,40 @@ public class ResultadosPublicosCacheService {
         return nuevo;
     }
 
+    /**
+     * Proceso cerrado: lista proclamada, candidatos electos y mesas no computadas. Se lee con los
+     * facades (el refresco programado corre sin usuario y los servicios exigen rol).
+     */
+    private void completarResultadosFinales(ResultadoPublicoSnapshotDTO nuevo, ProcesoElectoral proceso) {
+        Integer listaId = proceso.getListaProclamadaId();
+        ec.com.antenasur.model.tec.Lista lista = listaId != null ? listaFacade.find(listaId) : null;
+        if (lista != null) {
+            nuevo.setListaProclamadaNumero(lista.getNumero());
+            nuevo.setListaProclamadaNombre(lista.getNombre());
+            nuevo.setResolucionEmpate(proceso.getResolucionEmpate());
+            nuevo.setElectos(ReglasCierreProceso.electos(candidatoFacade.listarPorListaYProceso(listaId, proceso.getId())));
+        }
+        java.util.Map<Integer, ec.com.antenasur.dto.MesaPreliminarDTO> mesas = new java.util.HashMap<>();
+        for (ec.com.antenasur.dto.MesaPreliminarDTO mesa : escrutinioCabeceraFacade.listarMesasPreliminares(proceso.getId())) {
+            mesas.put(mesa.mesaId(), mesa);
+        }
+        List<ResultadoPublicoSnapshotDTO.MesaNoComputadaPublica> noComputadas = new ArrayList<>();
+        for (ec.com.antenasur.model.tec.MesaNoComputada justificada : mesaNoComputadaFacade.listarVigentes(proceso.getId())) {
+            ec.com.antenasur.dto.MesaPreliminarDTO mesa = mesas.get(justificada.getMesaId());
+            if (mesa == null || mesa.oficial()) {
+                continue;
+            }
+            ResultadoPublicoSnapshotDTO.MesaNoComputadaPublica fila = new ResultadoPublicoSnapshotDTO.MesaNoComputadaPublica();
+            fila.setCanton(mesa.canton());
+            fila.setParroquia(mesa.parroquia());
+            fila.setRecinto(mesa.recinto());
+            fila.setMesa(mesa.mesa());
+            fila.setMotivo(justificada.getMotivo());
+            noComputadas.add(fila);
+        }
+        nuevo.setMesasNoComputadas(noComputadas);
+    }
+
     private ResultadoPublicoSnapshotDTO crearSnapshotVacio() {
         ResultadoPublicoSnapshotDTO dto = new ResultadoPublicoSnapshotDTO();
         dto.setUltimaActualizacion(new Date());
@@ -145,6 +217,13 @@ public class ResultadosPublicosCacheService {
         copia.setUltimaActualizacion(origen.getUltimaActualizacion());
         copia.setInicioSufragio(origen.getInicioSufragio());
         copia.setFinSufragio(origen.getFinSufragio());
+        copia.setProcesoCerrado(origen.isProcesoCerrado());
+        copia.setFechaCierre(origen.getFechaCierre());
+        copia.setListaProclamadaNumero(origen.getListaProclamadaNumero());
+        copia.setListaProclamadaNombre(origen.getListaProclamadaNombre());
+        copia.setResolucionEmpate(origen.getResolucionEmpate());
+        copia.setElectos(new ArrayList<>(origen.getElectos()));
+        copia.setMesasNoComputadas(new ArrayList<>(origen.getMesasNoComputadas()));
         return copia;
     }
 

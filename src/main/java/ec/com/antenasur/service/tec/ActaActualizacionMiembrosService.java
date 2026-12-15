@@ -40,8 +40,9 @@ import ec.com.antenasur.util.RepositorioDocumentos;
 @RolesAllowed("SITEC-IglesiaAdmin")
 public class ActaActualizacionMiembrosService {
 
-    private static final int CARGO_PRESIDENTE_TRIBUNAL = 3;
-    private static final int CARGO_SECRETARIO_TRIBUNAL = 5;
+    /** Cargos del Tribunal que firman las actas (también las del cierre del proceso). */
+    static final int CARGO_PRESIDENTE_TRIBUNAL = 3;
+    static final int CARGO_SECRETARIO_TRIBUNAL = 5;
 
     @Inject private UsuarioService usuarioService;
     @Inject private IglesiaService iglesiaService;

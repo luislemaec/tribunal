@@ -22,6 +22,7 @@ import ec.com.antenasur.security.qr.*;
 @Stateless
 @RolesAllowed({ "SITEC-Administrador", "SITEC-Tribunal" })
 @TransactionAttribute(TransactionAttributeType.MANDATORY)
+@jakarta.interceptor.Interceptors(ProcesoAbiertoInterceptor.class)
 public class EmisionAccesoQrService {
     private static final java.util.logging.Logger LOG =
             java.util.logging.Logger.getLogger(EmisionAccesoQrService.class.getName());
@@ -36,10 +37,12 @@ public class EmisionAccesoQrService {
     @Resource
     private SessionContext contexto;
 
+    @RequiereProcesoAbierto
     public EmisionAccesoQr registrarParaDocumento(Integer documentoId) {
         return registrarParaDocumento(documentoId, TokenActaQr.generar());
     }
 
+    @RequiereProcesoAbierto
     public EmisionAccesoQr registrarParaDocumento(Integer documentoId, String token) {
         if (!ConfiguracionQr.habilitado() || !TokenActaQr.formatoValido(token))
             throw new AccesoQrException();

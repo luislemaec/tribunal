@@ -13,6 +13,7 @@ import ec.com.antenasur.dto.CronogramaFaseDTO;
 import ec.com.antenasur.dto.ProcesoElectoralDTO;
 import ec.com.antenasur.enums.FaseElectoral;
 import ec.com.antenasur.enums.SeveridadCronograma;
+import ec.com.antenasur.exception.NegocioException;
 import ec.com.antenasur.service.tec.CronogramaService;
 import ec.com.antenasur.service.tec.ProcesoElectoralService;
 import ec.com.antenasur.util.JsfUtil;
@@ -44,6 +45,13 @@ public class CronogramaController implements Serializable {
     @Setter @Getter
     private List<ProcesoElectoralDTO> procesos;
 
+    /**
+     * Id elegido en el selector. Va aparte del DTO en edición: si el selector escribiera en el id del
+     * DTO, «Guardar proceso» grabaría los datos del proceso anterior sobre el elegido.
+     */
+    @Setter @Getter
+    private Integer procesoElegidoId;
+
     @Setter @Getter
     private ProcesoElectoralDTO procesoSeleccionado;
 
@@ -59,6 +67,10 @@ public class CronogramaController implements Serializable {
     @Getter
     private SeveridadCronograma[] severidadesDisponibles = SeveridadCronograma.values();
 
+    /** El proceso elegido está cerrado: sus fases se consultan, no se modifican (lo exige el servicio). */
+    @Getter
+    private boolean soloLectura;
+
     /** Tamaño del catálogo de fases (EL no permite array.length). */
     public int getTotalFasesCatalogo() {
         return fasesDisponibles == null ? 0 : fasesDisponibles.length;
@@ -68,35 +80,44 @@ public class CronogramaController implements Serializable {
     private void init() {
         try {
             procesos = procesoElectoralService.listarDTOs();
-            procesoSeleccionado = procesoElectoralService.getActivoDTO();
-            if (procesoSeleccionado == null) {
-                procesoSeleccionado = new ProcesoElectoralDTO();
-            } else {
-                fases = cronogramaService.listarDTOsPorProceso(procesoSeleccionado.getId());
-            }
-            faseSeleccionada = nuevaFase();
+            mostrarProceso(procesoElectoralService.getActivoDTO());
         } catch (Exception e) {
             log.error("ERROR AL INICIALIZAR CRONOGRAMA", e);
         }
     }
 
+    /** Cambio en el selector: carga de la base los datos y las fases del proceso elegido. */
+    public void seleccionarProceso() {
+        mostrarProceso(procesoElectoralService.obtenerDTOPorId(procesoElegidoId));
+    }
+
+    /** Deja en pantalla un proceso completo: datos, fases y selector siempre del mismo. Null = nuevo. */
+    private void mostrarProceso(ProcesoElectoralDTO proceso) {
+        procesoSeleccionado = proceso != null ? proceso : new ProcesoElectoralDTO();
+        procesoElegidoId = procesoSeleccionado.getId();
+        cargarFasesDelProceso();
+        faseSeleccionada = nuevaFase();
+    }
+
     public void cargarFasesDelProceso() {
         if (procesoSeleccionado != null && procesoSeleccionado.getId() != null) {
             fases = cronogramaService.listarDTOsPorProceso(procesoSeleccionado.getId());
+            soloLectura = procesoElectoralService.isCerrado(procesoSeleccionado.getId());
         } else {
             fases = new ArrayList<>();
+            soloLectura = false;
         }
     }
 
     public void nuevoProceso() {
-        procesoSeleccionado = new ProcesoElectoralDTO();
+        mostrarProceso(null);
     }
 
     public void guardarProceso() {
         try {
             ProcesoElectoralDTO p = procesoElectoralService.guardarDesdeDTO(procesoSeleccionado);
             if (p != null) {
-                procesoSeleccionado = p;
+                mostrarProceso(p);
                 procesos = procesoElectoralService.listarDTOs();
                 JsfUtil.addSuccessMessage("Proceso guardado");
             }
@@ -176,6 +197,9 @@ public class CronogramaController implements Serializable {
             } else {
                 JsfUtil.addErrorMessage("No se pudo guardar la fase. Verifique que el proceso exista.");
             }
+        } catch (NegocioException e) {
+            JsfUtil.addErrorMessage(e.getMessage());
+            org.primefaces.PrimeFaces.current().ajax().addCallbackParam("faseError", true);
         } catch (Exception e) {
             log.error("ERROR AL GUARDAR FASE", e);
             JsfUtil.addErrorMessage("Error inesperado al guardar la fase: " + e.getMessage());
@@ -195,6 +219,8 @@ public class CronogramaController implements Serializable {
             } else {
                 JsfUtil.addWarningMessage("La fase ya no existe en el sistema");
             }
+        } catch (NegocioException e) {
+            JsfUtil.addErrorMessage(e.getMessage());
         } catch (Exception e) {
             log.error("ERROR AL ELIMINAR FASE", e);
             JsfUtil.addErrorMessage("No se pudo eliminar la fase");

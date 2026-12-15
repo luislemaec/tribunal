@@ -46,6 +46,9 @@ public class CronogramaService extends AbstractService<CronogramaFase, Integer, 
     @Inject
     private ProcesoElectoralFacade procesoElectoralFacade;
 
+    @Inject
+    private ProcesoElectoralService procesoElectoralService;
+
     @Resource
     private SessionContext sessionContext;
 
@@ -387,6 +390,10 @@ public class CronogramaService extends AbstractService<CronogramaFase, Integer, 
         return r;
     }
 
+    /**
+     * Crea o edita una fase. El cronograma de un proceso cerrado es de solo lectura: de la fase
+     * SUFRAGIO dependen la consulta pública, el acceso QR y los resultados.
+     */
     public CronogramaFaseDTO guardarDesdeDTO(CronogramaFaseDTO dto) {
         if (dto == null || dto.getProcesoId() == null
                 || dto.getFase() == null
@@ -395,6 +402,7 @@ public class CronogramaService extends AbstractService<CronogramaFase, Integer, 
         }
         ProcesoElectoral proceso = procesoElectoralFacade.find(dto.getProcesoId());
         if (proceso == null) return null;
+        procesoElectoralService.exigirAbierto(proceso);
 
         CronogramaFase f;
         if (dto.getId() == null) {
@@ -404,6 +412,7 @@ public class CronogramaService extends AbstractService<CronogramaFase, Integer, 
         }
         f = cronogramaFaseFacade.find(dto.getId());
         if (f == null) return null;
+        procesoElectoralService.exigirAbierto(f.getProceso());
         f.setProceso(proceso);
         f.setFase(dto.getFase());
         f.setTitulo(dto.getTitulo());
@@ -420,6 +429,7 @@ public class CronogramaService extends AbstractService<CronogramaFase, Integer, 
         if (id == null) return null;
         CronogramaFase f = cronogramaFaseFacade.find(id);
         if (f == null) return null;
+        procesoElectoralService.exigirAbierto(f.getProceso());
         return CronogramaFaseDTO.fromEntity(cronogramaFaseFacade.delete(f));
     }
 }

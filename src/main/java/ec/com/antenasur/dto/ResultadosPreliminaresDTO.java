@@ -21,6 +21,8 @@ public class ResultadosPreliminaresDTO implements Serializable {
     private static final long serialVersionUID = 1L;
 
     private String procesoNombre;
+    /** Proceso cerrado por el Tribunal: los datos ya no cambian y la pestaña deja de actualizarse sola. */
+    private boolean procesoCerrado;
     /** Momento en que se leyeron los datos de la base (no el de la petición). */
     private Date actualizado;
     /** Los votos solo se entregan desde el fin de la fase SUFRAGIO. */

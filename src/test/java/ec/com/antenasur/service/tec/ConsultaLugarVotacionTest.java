@@ -25,6 +25,17 @@ class ConsultaLugarVotacionTest {
     }
 
     @Test
+    void laConsultaCierraConElSufragioOConElProcesoLoPrimero() {
+        java.util.Date sufragio = new java.util.Date(1_000L);
+        java.util.Date cierre = new java.util.Date(2_000L);
+        assertEquals(sufragio, ConsultaLugarVotacionService.primero(sufragio, cierre));
+        assertEquals(sufragio, ConsultaLugarVotacionService.primero(cierre, sufragio));
+        assertEquals(cierre, ConsultaLugarVotacionService.primero(null, cierre), "proceso cerrado sin fase SUFRAGIO");
+        assertEquals(sufragio, ConsultaLugarVotacionService.primero(sufragio, null));
+        org.junit.jupiter.api.Assertions.assertNull(ConsultaLugarVotacionService.primero(null, null));
+    }
+
+    @Test
     void nombreEnmascaradoConIniciales() {
         assertEquals("J*** C***** N**** P*****",
                 ConsultaLugarVotacionService.enmascararNombre("Juan Carlos", "  Naula  Paucar"));

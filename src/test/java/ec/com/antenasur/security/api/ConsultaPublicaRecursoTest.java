@@ -55,6 +55,7 @@ class ConsultaPublicaRecursoTest {
         verificar(Estado.VERIFICACION, 400, "VERIFICACION_FALLIDA");
         verificar(Estado.LIMITE, 429, "DEMASIADAS_CONSULTAS");
         verificar(Estado.OCUPADO, 503, "SERVICIO_OCUPADO");
+        verificar(Estado.CERRADA, 403, "CONSULTA_CERRADA");
     }
 
     private static void verificar(Estado estado, int http, String codigo) throws Exception {

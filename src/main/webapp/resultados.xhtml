@@ -58,6 +58,15 @@
                                 <f:convertDateTime pattern="dd/MM/yyyy HH:mm:ss"/>
                             </h:outputText>
                         </div>
+                        <h:panelGroup layout="block" styleClass="mt-2" rendered="#{resultadoPublicoController.procesoCerrado}">
+                            <p:tag value="#{msg['resultadosPublicos.final']}" severity="success" icon="pi pi-verified"/>
+                            <h:panelGroup styleClass="text-sm text-500 ml-2" rendered="#{resultadoPublicoController.fechaCierre ne null}">
+                                #{msg['resultadosPublicos.final.cerrado']}
+                                <h:outputText value="#{resultadoPublicoController.fechaCierre}">
+                                    <f:convertDateTime pattern="dd/MM/yyyy HH:mm"/>
+                                </h:outputText>
+                            </h:panelGroup>
+                        </h:panelGroup>
                     </div>
                 </div>
             </div>
@@ -66,8 +75,9 @@
 
     <main class="public-container py-4">
         <h:form id="frmResultados">
-            <p:poll interval="60" listener="#{resultadoPublicoController.actualizar}"
-                    update="@form" rendered="#{resultadoPublicoController.hayProcesoActivo}"/>
+            <!-- Cada 5 minutos mientras el proceso siga abierto; cerrado, los resultados son finales. -->
+            <p:poll interval="300" listener="#{resultadoPublicoController.actualizar}"
+                    update="@form" rendered="#{resultadoPublicoController.hayProcesoActivo and not resultadoPublicoController.procesoCerrado}"/>
 
             <p:messages id="messagesResultados" closable="true" showDetail="true"/>
 

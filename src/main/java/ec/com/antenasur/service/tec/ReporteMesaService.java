@@ -372,7 +372,7 @@ public class ReporteMesaService {
 		contexto.setProceso(ProcesoElectoralDTO.fromEntity(proceso));
 		contexto.setMesa(MesaDTO.fromEntity(mesa));
 		contexto.setRecinto(RecintoDTO.fromEntity(mesa.getRecinto()));
-		personas = numerarSegunPadron(contexto, personas);
+		personas = numerarSegunPadron(contexto, personas, proceso.isProcesoCerrado());
 		TipoDocumento tipo = obtenerTipo(TIPO_CERTIFICADOS);
 		documentoFacade.bloquearMesaParaVersion(mesaId);
 		String huella = hash(contextoBase(contexto).append('|').append(fase.getFechaInicio().getTime()).append('|')
@@ -397,15 +397,21 @@ public class ReporteMesaService {
 	 * ese número. Exige primero el PDF del padrón vigente: su huella debe coincidir con el padrón actual
 	 * (si el padrón cambió, hay que regenerarlo antes). El número se calcula con el mismo orden con el que
 	 * se imprime el padrón ({@link #generarPdfPadron}), sin guardar nada en la base de datos.
+	 *
+	 * <p>Con el proceso cerrado el padrón ya no se regenera: si falta o no coincide con los datos actuales
+	 * (por ejemplo, se corrigió un nombre), los certificados salen sin número en vez de con uno equivocado.
 	 */
 	private List<CertificadoVotacionDTO> numerarSegunPadron(ReporteMesaDTO contexto,
-			List<CertificadoVotacionDTO> personas) {
+			List<CertificadoVotacionDTO> personas, boolean cerrado) {
 		Integer mesaId = contexto.getMesa().getId();
 		Integer procesoId = contexto.getProceso().getId();
 		contexto.setPadron(padronService.listarDTOsPorMesaIdsYProceso(List.of(mesaId), procesoId));
 		TipoDocumento tipoPadron = obtenerTipo(Constantes.TIPO_PADRON_ELECTORAL_MESA);
 		if (contexto.getPadron().isEmpty()
 				|| buscarDocumentoVigente(mesaId, procesoId, tipoPadron.getId(), hashContextoPadron(contexto)) == null) {
+			if (cerrado) {
+				return personas;
+			}
 			throw new NegocioException(mensaje("reportesMesa.certificados.sin.padron"));
 		}
 		java.util.Map<Integer, Integer> numeros = new java.util.HashMap<>();

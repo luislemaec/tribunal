@@ -263,7 +263,7 @@
                                                                  action="#{candidatoController.generarActaInscripcion}"
                                                                  process="@this"
                                                                  update=":frmCandidatos:tabsCandidatos:panelActaInscripcion :frmGlobal:growlGlobal"
-                                                                 disabled="#{not candidatoController.estadoActa.puedeGenerar or not candidatoController.listaSeleccionadaActiva}"
+                                                                 disabled="#{estadoProcesoBean.procesoCerrado or not candidatoController.estadoActa.puedeGenerar or not candidatoController.listaSeleccionadaActiva}"
                                                                  title="#{candidatoController.estadoActa.detalle}"/>
                                                 <p:fileUpload mode="advanced" auto="true" skinSimple="true"
                                                               styleClass="w-full tec-acta-upload"
@@ -276,7 +276,7 @@
                                                               uploadLabel="#{msg['btn.save']}" cancelLabel="#{msg['btn.cancel']}"
                                                               accept=".pdf,application/pdf"
                                                               validateContentType="true"
-                                                              disabled="#{empty candidatoController.estadoActa.actaGeneradaId or not empty candidatoController.estadoActa.actaFirmadaId or not candidatoController.listaSeleccionadaActiva}"
+                                                              disabled="#{estadoProcesoBean.procesoCerrado or empty candidatoController.estadoActa.actaGeneradaId or not empty candidatoController.estadoActa.actaFirmadaId or not candidatoController.listaSeleccionadaActiva}"
                                                               update=":frmCandidatos:tabsCandidatos:panelActaInscripcion :frmGlobal:growlGlobal">
                                                     <p:validateFile sizeLimit="10485760" fileLimit="1"
                                                                     contentType="application/pdf"

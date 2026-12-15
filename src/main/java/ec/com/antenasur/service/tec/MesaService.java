@@ -33,6 +33,7 @@ import ec.com.antenasur.util.Constantes;
 @Stateless
 @PermitAll
 @DeclareRoles({ MesaService.ROL_ADMINISTRADOR, MesaService.ROL_TRIBUNAL, MesaService.ROL_PRESIDENTE_MESA })
+@jakarta.interceptor.Interceptors(ProcesoAbiertoInterceptor.class)
 public class MesaService extends AbstractService<Mesa, Integer, MesaFacade> {
 
     static final String ROL_ADMINISTRADOR = "SITEC-Administrador";
@@ -121,6 +122,7 @@ public class MesaService extends AbstractService<Mesa, Integer, MesaFacade> {
     }
 
     @RolesAllowed({ ROL_ADMINISTRADOR, ROL_TRIBUNAL, ROL_PRESIDENTE_MESA })
+    @RequiereProcesoAbierto
     public MesaDTO asignarResponsable(Integer mesaId, String responsable) {
         if (mesaId == null || responsable == null || responsable.isBlank()) {
             return null;
@@ -194,6 +196,7 @@ public class MesaService extends AbstractService<Mesa, Integer, MesaFacade> {
      * si no hidrata la entidad existente con los campos del DTO.
      */
     @RolesAllowed({ ROL_ADMINISTRADOR, ROL_TRIBUNAL })
+    @RequiereProcesoAbierto
     public MesaDTO guardarDesdeDTO(MesaDTO dto) {
         if (dto == null) {
             return null;
@@ -230,6 +233,7 @@ public class MesaService extends AbstractService<Mesa, Integer, MesaFacade> {
      * una mesa con escrutinio no se elimina.
      */
     @RolesAllowed({ ROL_ADMINISTRADOR, ROL_TRIBUNAL })
+    @RequiereProcesoAbierto
     public MesaDTO eliminarPorId(Integer id) {
         if (id == null) {
             return null;

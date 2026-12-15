@@ -237,6 +237,46 @@ main {
     font-size: 16px;
 }
 
+/* Proceso cerrado por el Tribunal: resultados finales. */
+.final-notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+.final-notice.hidden {
+    display: none;
+}
+
+.final-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    background: var(--success-soft);
+    color: var(--success);
+}
+
+/* Estado de la actualización y botón Actualizar, en la cabecera. */
+.refresh-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+}
+
+.button-small {
+    height: 32px;
+    padding: 0 12px;
+    font-size: 13px;
+}
+
 .refresh-meta {
     display: flex;
     align-items: center;
@@ -657,6 +697,31 @@ main {
     background: var(--accent);
 }
 
+/* Proceso cerrado: lista proclamada y candidatos electos. */
+.final-panel {
+    margin-bottom: 20px;
+}
+
+.final-panel.hidden {
+    display: none;
+}
+
+.final-subtitle {
+    margin: 20px 0 10px;
+    font-size: 15px;
+    font-weight: 500;
+}
+
+.final-tie,
+.final-note {
+    font-size: 13px;
+    color: var(--text-muted);
+}
+
+.final-note {
+    margin-bottom: 10px;
+}
+
 /* Paneles */
 .panel {
     padding: 24px;
@@ -973,7 +1038,8 @@ main {
         border-top: 1px solid var(--border);
     }
 
-    .refresh-meta {
+    .final-notice,
+    .refresh-row {
         grid-column: 1 / -1;
     }
 

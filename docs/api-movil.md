@@ -95,10 +95,10 @@ de un solo uso, vence a los 10 minutos y exige al menos 1,5 s entre emitirlo y u
 consultas por minuto por IP y 20 por segundo en total (`tec.consulta.*`), caché de 60 s por
 cédula y `limit_req` en Nginx. La bitácora registra solo el bloqueo por abuso.
 
-**Disponible en la App solo hasta el fin del sufragio**: la fecha y hora de fin de la fase
-SUFRAGIO activa del cronograma del proceso activo (se relee cada 60 s; sin esa fase no hay
-límite). Después de esa hora el desafío y la consulta responden 403 `CONSULTA_CERRADA` con el
-mensaje para el usuario. La página web `consultar.jsf` no tiene este límite.
+**Disponible, en la App y en la web, solo hasta el fin del sufragio** (fecha y hora de fin de la
+fase SUFRAGIO activa del proceso activo) **o hasta el cierre del proceso por el Tribunal**, lo
+primero (se relee cada 60 s; con el proceso abierto y sin esa fase no hay límite). Después de esa hora el desafío y la consulta responden 403 `CONSULTA_CERRADA` con el
+mensaje para el usuario; la página web `consultar.jsf` muestra solo el aviso, sin formulario.
 
 ### `GET /publico/lugar-votacion/disponibilidad` (público)
 

@@ -53,7 +53,7 @@
                 <div class="flex align-items-center gap-2 flex-wrap">
                     <span class="font-semibold text-700 white-space-nowrap">Proceso:</span>
                     <p:selectOneMenu id="cmbProceso"
-                                     value="#{proceso.id}"
+                                     value="#{cronogramaController.procesoElegidoId}"
                                      filter="true" filterMatchMode="contains"
                                      converter="jakarta.faces.Integer"
                                      style="min-width:230px">
@@ -62,8 +62,8 @@
                                        var="p"
                                        itemLabel="#{p.nombre} #{p.activo ? '(ACTIVO)' : ''}"
                                        itemValue="#{p.id}"/>
-                        <p:ajax listener="#{cronogramaController.cargarFasesDelProceso}"
-                                update="@form"/>
+                        <p:ajax listener="#{cronogramaController.seleccionarProceso}"
+                                update="@form" resetValues="true"/>
                     </p:selectOneMenu>
                 </div>
             </div>
@@ -164,6 +164,7 @@
                         <p:commandButton value="Nuevo proceso" icon="pi pi-plus"
                                          actionListener="#{cronogramaController.nuevoProceso}"
                                          title="Crear un nuevo proceso electoral"
+                                         process="@this" resetValues="true"
                                          styleClass="tec-btn ui-button-outlined"
                                          update="@form"/>
                         <p:commandButton value="Guardar proceso" icon="pi pi-save"
@@ -275,7 +276,7 @@
                                          oncomplete="PF('dlgFase').show()"
                                          title="#{hayProceso ? 'Agregar fase al cronograma' : 'Seleccione un proceso primero'}"
                                          styleClass="tec-btn"
-                                         disabled="#{not hayProceso}">
+                                         disabled="#{not hayProceso or cronogramaController.soloLectura}">
                             <p:resetInput target=":frmCronograma:dlgFaseContent"/>
                         </p:commandButton>
 
@@ -304,6 +305,13 @@
                         </p:commandButton>
                     </div>
                 </div>
+
+                <h:panelGroup layout="block" rendered="#{cronogramaController.soloLectura}" styleClass="p-3 pb-0">
+                    <div class="callout callout--info flex align-items-center gap-2" role="note">
+                        <i class="pi pi-lock" aria-hidden="true"/>
+                        <span>#{msg['cronograma.cerrado.aviso']}</span>
+                    </div>
+                </h:panelGroup>
 
                 <!-- ── Tabla de fases ──────────────────────────────────────── -->
                 <p:dataTable id="tblFases" widgetVar="wdTblFases"
@@ -422,6 +430,7 @@
                                          resetValues="true"
                                          oncomplete="PF('dlgFase').show()"
                                          title="Editar fase"
+                                         disabled="#{cronogramaController.soloLectura}"
                                          styleClass="rounded-button ui-button-flat ui-button-secondary">
                             <p:resetInput target=":frmCronograma:dlgFaseContent"/>
                         </p:commandButton>
@@ -431,6 +440,7 @@
                                          process="@this"
                                          update=":frmCronograma:panelFases"
                                          title="Eliminar fase"
+                                         disabled="#{cronogramaController.soloLectura}"
                                          styleClass="rounded-button ui-button-flat ui-button-danger">
                             <p:confirm header="Confirmar eliminación"
                                        message="¿Eliminar esta fase del cronograma?"
@@ -462,7 +472,7 @@
                                      resetValues="true"
                                      oncomplete="PF('dlgFase').show()"
                                      styleClass="tec-btn"
-                                     disabled="#{not hayProceso}">
+                                     disabled="#{not hayProceso or cronogramaController.soloLectura}">
                         <p:resetInput target=":frmCronograma:dlgFaseContent"/>
                     </p:commandButton>
                     <p class="text-400 text-xs mt-2 m-0"

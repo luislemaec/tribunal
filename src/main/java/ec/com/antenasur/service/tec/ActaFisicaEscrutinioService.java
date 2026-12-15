@@ -28,6 +28,7 @@ import ec.com.antenasur.util.RepositorioDocumentos;
 
 /** Gestiona la evidencia fotogr\u00e1fica del acta llenada manualmente. */
 @Stateless
+@jakarta.interceptor.Interceptors(ProcesoAbiertoInterceptor.class)
 public class ActaFisicaEscrutinioService {
     private static final java.util.logging.Logger LOG = java.util.logging.Logger.getLogger(ActaFisicaEscrutinioService.class.getName());
 
@@ -125,6 +126,7 @@ public class ActaFisicaEscrutinioService {
     }
 
     @jakarta.annotation.security.RolesAllowed({"SITEC-Administrador", "SITEC-Tribunal", "SITEC-Presidente-mesa"})
+    @RequiereProcesoAbierto
     public Documentos cargar(Integer mesaId, Integer procesoId, Integer personaId,
             String usuario, String nombreOriginal, String mime, byte[] contenido) {
         // Compatibilidad con llamados existentes: la identidad no procede de estos parametros.
@@ -132,6 +134,7 @@ public class ActaFisicaEscrutinioService {
     }
 
     @jakarta.annotation.security.RolesAllowed({"SITEC-Administrador", "SITEC-Tribunal", "SITEC-Presidente-mesa"})
+    @RequiereProcesoAbierto
     public Documentos cargar(Integer mesaId, Integer procesoId, String nombreOriginal, String mime, byte[] contenido) {
         String etapa = "ALCANCE_MESA_PROCESO";
         Path archivo = null;
@@ -201,6 +204,7 @@ public class ActaFisicaEscrutinioService {
     // Decidir la revisión del acta (validar, observar, rechazar, revertir) es solo del Tribunal;
     // el Administrador conserva la consulta (obtenerVigente, obtenerVigentesPorMesas).
     @jakarta.annotation.security.RolesAllowed({"SITEC-Tribunal"})
+    @RequiereProcesoAbierto
     public Documentos revisar(Integer documentoId, String estadoRevision, String observacion, String usuario) {
         if (!accesoDocumental.esRevisor()) {
             throw new NegocioException(ec.com.antenasur.util.Constantes.getMensaje("reportesMesa.actaFisica.validacion.4"));
@@ -244,6 +248,7 @@ public class ActaFisicaEscrutinioService {
     // Decidir la revisión del acta (validar, observar, rechazar, revertir) es solo del Tribunal;
     // el Administrador conserva la consulta (obtenerVigente, obtenerVigentesPorMesas).
     @jakarta.annotation.security.RolesAllowed({"SITEC-Tribunal"})
+    @RequiereProcesoAbierto
     public void validarActaFinal(Integer documentoId, Integer mesaId, Integer procesoId,
             ec.com.antenasur.dto.RevisionActaFinalDTO revision) {
         escrutinioService.validarResultadosFinalesDTO(documentoId, mesaId, procesoId, revision);
@@ -253,6 +258,7 @@ public class ActaFisicaEscrutinioService {
     // Decidir la revisión del acta (validar, observar, rechazar, revertir) es solo del Tribunal;
     // el Administrador conserva la consulta (obtenerVigente, obtenerVigentesPorMesas).
     @jakarta.annotation.security.RolesAllowed({"SITEC-Tribunal"})
+    @RequiereProcesoAbierto
     public void validarDatosRegistrados(Integer documentoId, Integer mesaId, Integer procesoId) {
         validarDatosRegistrados(documentoId, mesaId, procesoId, null, null, null);
     }
@@ -262,6 +268,7 @@ public class ActaFisicaEscrutinioService {
      * (EscrutinioService.motivosCuadre); sin ella, una mesa con diferencia no se valida.
      */
     @jakarta.annotation.security.RolesAllowed({"SITEC-Tribunal"})
+    @RequiereProcesoAbierto
     public void validarDatosRegistrados(Integer documentoId, Integer mesaId, Integer procesoId,
             String motivoCuadre, String detalleCuadre, String ip) {
         try {
@@ -280,6 +287,7 @@ public class ActaFisicaEscrutinioService {
     // Decidir la revisión del acta (validar, observar, rechazar, revertir) es solo del Tribunal;
     // el Administrador conserva la consulta (obtenerVigente, obtenerVigentesPorMesas).
     @jakarta.annotation.security.RolesAllowed({"SITEC-Tribunal"})
+    @RequiereProcesoAbierto
     public void devolverActaFisica(Integer documentoId, String estadoRevision, String motivo) {
         try {
             Documentos documento = documentoService.obtenerEntidad(documentoId);
@@ -308,6 +316,7 @@ public class ActaFisicaEscrutinioService {
     // Decidir la revisión del acta (validar, observar, rechazar, revertir) es solo del Tribunal;
     // el Administrador conserva la consulta (obtenerVigente, obtenerVigentesPorMesas).
     @jakarta.annotation.security.RolesAllowed({"SITEC-Tribunal"})
+    @RequiereProcesoAbierto
     public void revertirValidacion(Integer documentoId, String motivo) {
         try {
             if (motivo == null || motivo.isBlank()) {

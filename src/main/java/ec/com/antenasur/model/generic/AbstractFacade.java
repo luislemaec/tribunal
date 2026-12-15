@@ -166,7 +166,7 @@ public abstract class AbstractFacade<T, E> {
             case "Recinto", "Mesa" -> "RECINTOS Y MESAS";
             case "Padron" -> "PADRÓN";
             case "MiembroJRV", "Cargo" -> "JRV";
-            case "Escrutinio", "EscrutinioCabecera", "CategoriaVoto" -> "ESCRUTINIO";
+            case "Escrutinio", "EscrutinioCabecera", "CategoriaVoto", "MesaNoComputada" -> "ESCRUTINIO";
             case "Documentos", "PlantillaCorreo", "Correo" -> "DOCUMENTOS";
             case "Lista", "Candidato", "Tribunal" -> "POSTULACIONES";
             default -> "CONFIGURACIÓN";

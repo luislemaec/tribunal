@@ -40,6 +40,12 @@ public class Constantes {
     public static final String TIPO_ACTA_PARCIAL_ESCRUTINIO = "ACTA PARCIAL DE ESCRUTINIO";
     public static final String TIPO_PADRON_ELECTORAL_MESA = "PADRON ELECTORAL DE MESA";
     public static final String TIPO_ACTA_ACTUALIZACION_MIEMBROS = "ACTA DE ACTUALIZACION DE MIEMBROS";
+    /** Actas del cierre del proceso electoral (V18). */
+    public static final String TIPO_ACTA_RESULTADOS_FINALES = "ACTA DE RESULTADOS FINALES";
+    public static final String TIPO_ACTA_PROCLAMACION = "ACTA DE PROCLAMACION";
+    /** Las mismas actas ya suscritas y escaneadas (V19). */
+    public static final String TIPO_ACTA_RESULTADOS_FINALES_FIRMADA = "ACTA DE RESULTADOS FINALES FIRMADA";
+    public static final String TIPO_ACTA_PROCLAMACION_FIRMADA = "ACTA DE PROCLAMACION FIRMADA";
     /**
      * Retorna pirma del correo
      */

@@ -60,12 +60,22 @@ public class LugarVotacionBean implements Serializable {
 
     private DesafioAntiRobot.Desafio desafio;
 
+    private Boolean cerrada;
+
     /** Desafío nuevo para cada página que se entrega (una vez por petición). */
     public DesafioAntiRobot.Desafio getDesafio() {
         if (desafio == null) {
             desafio = consultaService.nuevoDesafio();
         }
         return desafio;
+    }
+
+    /** Terminó el sufragio o se cerró el proceso: la página solo muestra el aviso. */
+    public boolean isCerrada() {
+        if (cerrada == null) {
+            cerrada = consultaService.isCerrada();
+        }
+        return cerrada;
     }
 
     public void buscar() {
@@ -80,6 +90,7 @@ public class LugarVotacionBean implements Serializable {
                 case LIMITE -> JsfUtil.addErrorMessageFromBundle("consultaLugar.mensaje.limite");
                 case OCUPADO -> JsfUtil.addWarningMessageFromBundle("consultaLugar.mensaje.ocupado");
                 case VERIFICACION -> JsfUtil.addErrorMessageFromBundle("consultaLugar.mensaje.verificacion");
+                case CERRADA -> cerrada = true; // La página se vuelve a dibujar con el aviso.
                 case SIN_PROCESO -> JsfUtil.addWarningMessageFromBundle("consultaLugar.mensaje.sin.proceso");
             }
         } catch (Exception e) {

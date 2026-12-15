@@ -60,6 +60,29 @@ public class CandidatoFacade extends AbstractFacade<Candidato, Integer> {
     }
 
     /**
+     * Candidatos activos de una lista en el proceso, con persona, iglesia y dignidad, en el orden
+     * del catálogo de cargos (acta de proclamación y electos de la página pública).
+     */
+    public List<Candidato> listarPorListaYProceso(Integer listaId, Integer procesoId) {
+        if (listaId == null || procesoId == null) {
+            return java.util.Collections.emptyList();
+        }
+        String sql = HQL
+                + " JOIN FETCH c.cargo ca"
+                + " JOIN FETCH c.iglesiaPersona ip"
+                + " LEFT JOIN FETCH ip.persona pe"
+                + " LEFT JOIN FETCH ip.iglesia i"
+                + " WHERE c.lista.id = :listaId"
+                + " AND c.proceso.id = :procesoId"
+                + " AND c.estado = TRUE"
+                + " ORDER BY ca.orden, c.id";
+        TypedQuery<Candidato> query = super.getEntityManager().createQuery(sql, Candidato.class);
+        query.setParameter("listaId", listaId);
+        query.setParameter("procesoId", procesoId);
+        return query.getResultList();
+    }
+
+    /**
      * Carga en una sola consulta los candidatos de una lista y proceso con
      * todos los datos requeridos por la vista. Evita una consulta por cargo.
      */

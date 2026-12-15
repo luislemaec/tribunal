@@ -101,6 +101,17 @@
                 </div>
 
                 <div class="layout-content">
+                    <!-- Proceso cerrado por el Tribunal: todo en solo lectura (lo exige el servidor). -->
+                    <ui:fragment rendered="#{estadoProcesoBean.procesoCerrado}">
+                        <div class="callout callout--info mb-3 flex align-items-center gap-2" role="status">
+                            <i class="pi pi-lock" aria-hidden="true"/>
+                            <span>#{msg['proceso.cerrado.aviso']}
+                                <h:outputText value="#{estadoProcesoBean.fechaCierre}" rendered="#{estadoProcesoBean.fechaCierre ne null}">
+                                    <f:convertDateTime pattern="dd/MM/yyyy HH:mm"/>
+                                </h:outputText>.
+                                #{msg['proceso.cerrado.aviso.detalle']}</span>
+                        </div>
+                    </ui:fragment>
                     <ui:insert name="content"/>
                 </div>
 

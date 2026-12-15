@@ -29,7 +29,8 @@ import ec.com.antenasur.model.Geograp;
 import ec.com.antenasur.service.AbstractService;
 
 @Stateless
-@jakarta.interceptor.Interceptors(ec.com.antenasur.security.qr.AlcanceEscrutinioQrInterceptor.class)
+@jakarta.interceptor.Interceptors({ ec.com.antenasur.security.qr.AlcanceEscrutinioQrInterceptor.class,
+        ProcesoAbiertoInterceptor.class })
 public class EscrutinioService extends AbstractService<Escrutinio, Integer, EscrutinioFacade> {
 
     @Inject
@@ -110,6 +111,7 @@ public class EscrutinioService extends AbstractService<Escrutinio, Integer, Escr
      * @return la mesa persistida con sus campos calculados; null si los args
      *         son inválidos
      */
+    @RequiereProcesoAbierto
     public Mesa guardarActaCompleta(Mesa mesa, List<Escrutinio> actaItems) {
         if (mesa == null || actaItems == null || actaItems.isEmpty()) {
             return null;
@@ -154,6 +156,7 @@ public class EscrutinioService extends AbstractService<Escrutinio, Integer, Escr
         return mesa;
     }
 
+    @RequiereProcesoAbierto
     public EscrutinioCabecera abrirMesa(Integer mesaId, Integer procesoId, String presidente, String observacion, Integer totalSufragantes) {
         if (mesaId == null) {
             throw new NegocioException("Debe seleccionar una mesa para registrar la apertura.");
@@ -185,6 +188,7 @@ public class EscrutinioService extends AbstractService<Escrutinio, Integer, Escr
         return escrutinioCabeceraFacade.edit(cabecera);
     }
 
+    @RequiereProcesoAbierto
     public EscrutinioCabecera guardarBorradorConteo(Mesa mesa, List<Escrutinio> actaItems, Integer totalSufragantes) {
         if (mesa == null || actaItems == null || actaItems.isEmpty()) {
             return null;
@@ -234,6 +238,7 @@ public class EscrutinioService extends AbstractService<Escrutinio, Integer, Escr
      * vigentes. Solo Administrador o Tribunal, con motivo, y solo si la mesa sigue ABIERTA sin conteo
      * guardado (no toca escrutinios con conteo, acta física ni cierre). Queda en la bitácora.
      */
+    @RequiereProcesoAbierto
     public EscrutinioCabeceraDTO anularAperturaAnticipada(Integer mesaId, Integer procesoId, String motivo, String ip) {
         // Administrador o Tribunal (y nunca un acceso por QR). Sin anotaciones de seguridad en la clase:
         // en WildFly harían que se nieguen sus métodos sin anotar.
@@ -276,6 +281,7 @@ public class EscrutinioService extends AbstractService<Escrutinio, Integer, Escr
         return EscrutinioCabeceraDTO.fromEntity(guardada);
     }
 
+    @RequiereProcesoAbierto
     public EscrutinioCabeceraDTO cambiarEstadoCabeceraDTO(Integer mesaId, Integer procesoId,
             EstadoEscrutinio estadoNuevo, String motivo) {
         if (mesaId == null || procesoId == null || estadoNuevo == null) {
@@ -350,6 +356,7 @@ public class EscrutinioService extends AbstractService<Escrutinio, Integer, Escr
      *
      * <p>Usado desde el controller del acta sin tocar entidades.
      */
+    @RequiereProcesoAbierto
     public ec.com.antenasur.dto.MesaDTO guardarActaCompletaDTO(Integer mesaId, List<EscrutinioDTO> items) {
         if (mesaId == null || items == null || items.isEmpty()) {
             return null;
@@ -381,6 +388,7 @@ public class EscrutinioService extends AbstractService<Escrutinio, Integer, Escr
         return ec.com.antenasur.dto.MesaDTO.fromEntity(mesaCerrada);
     }
 
+    @RequiereProcesoAbierto
     public ec.com.antenasur.dto.MesaDTO abrirMesaDTO(Integer mesaId, String observacion) {
         Mesa mesa = mesaId != null ? mesaFacade.find(mesaId) : null;
         Integer procesoId = null;
@@ -394,12 +402,14 @@ public class EscrutinioService extends AbstractService<Escrutinio, Integer, Escr
         return ec.com.antenasur.dto.MesaDTO.fromEntity(mesa);
     }
 
+    @RequiereProcesoAbierto
     public EscrutinioCabeceraDTO abrirEscrutinioDTO(Integer mesaId, Integer procesoId, String presidente,
             String observacion, Integer totalSufragantes) {
         return EscrutinioCabeceraDTO.fromEntity(
                 abrirMesa(mesaId, procesoId, presidente, observacion, totalSufragantes));
     }
 
+    @RequiereProcesoAbierto
     public ec.com.antenasur.dto.MesaDTO guardarBorradorConteoDTO(Integer mesaId, List<EscrutinioDTO> items) {
         if (mesaId == null || items == null || items.isEmpty()) {
             return null;
@@ -413,6 +423,7 @@ public class EscrutinioService extends AbstractService<Escrutinio, Integer, Escr
         return ec.com.antenasur.dto.MesaDTO.fromEntity(mesa);
     }
 
+    @RequiereProcesoAbierto
     public EscrutinioCabeceraDTO guardarBorradorConteoDTO(Integer mesaId, Integer procesoId,
             List<EscrutinioDTO> items, Integer totalSufragantes) {
         if (mesaId == null || items == null || items.isEmpty()) {
@@ -463,6 +474,7 @@ public class EscrutinioService extends AbstractService<Escrutinio, Integer, Escr
     }
 
     /** Confirma los valores revisados contra el acta f\u00edsica, sin modificar la evidencia. */
+    @RequiereProcesoAbierto
     public EscrutinioCabeceraDTO validarResultadosFinalesDTO(Integer documentoId, Integer mesaId, Integer procesoId,
             ec.com.antenasur.dto.RevisionActaFinalDTO revision) {
         disponibilidadDocumental.validarFinal(procesoId, mesaId);
@@ -562,11 +574,13 @@ public class EscrutinioService extends AbstractService<Escrutinio, Integer, Escr
      * las mismas reglas de {@link #validarResultadosFinalesDTO} (mesa cerrada, evidencia
      * vigente, todas las categorías, listas, blancos y nulos presentes y sin vacíos).
      */
+    @RequiereProcesoAbierto
     public EscrutinioCabeceraDTO validarDatosRegistradosDTO(Integer documentoId, Integer mesaId, Integer procesoId) {
         return validarDatosRegistradosDTO(documentoId, mesaId, procesoId, null, null, null);
     }
 
     /** Igual, con la justificación del Tribunal si las papeletas no cuadran con el padrón. */
+    @RequiereProcesoAbierto
     public EscrutinioCabeceraDTO validarDatosRegistradosDTO(Integer documentoId, Integer mesaId, Integer procesoId,
             String motivoCuadre, String detalleCuadre, String ip) {
         if (mesaId == null || procesoId == null) {

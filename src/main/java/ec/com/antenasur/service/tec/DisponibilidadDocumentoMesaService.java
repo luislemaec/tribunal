@@ -40,6 +40,8 @@ public class DisponibilidadDocumentoMesaService {
         var categorias = categoriaFacade.getCategoriasOrdenados(procesoId);
         boolean listas = categorias.stream().anyMatch(c -> "LISTA".equals(c.getTipo()));
         boolean revisor = acceso.esRevisor();
+        var proceso = procesoId != null ? procesoFacade.find(procesoId) : null;
+        boolean cerrado = proceso != null && proceso.isProcesoCerrado();
         var tiposActivos = new HashSet<>(facade.tiposActivos());
         for (MesaDocumentosDTO fila : filas) {
             var d = datos.get(fila.getMesaId());
@@ -51,7 +53,7 @@ public class DisponibilidadDocumentoMesaService {
             fila.setRevisionActaFisica(d.getRevisionActaFisica());
             fila.setMesaCerrada(d.isCerrada());
             for (TipoDocumentoMesa tipo : TipoDocumentoMesa.values()) {
-                String motivo = motivo(tipo, d, revisor, fecha, listas);
+                String motivo = motivo(tipo, d, revisor, fecha, listas, cerrado);
                 if (motivo == null && tipo.getNombreTipo() != null && !tiposActivos.contains(tipo.getNombreTipo()))
                     motivo = mensaje("reportesMesa.error.tipo.documento");
                 if (tipo == TipoDocumentoMesa.ACTA_PARCIAL && motivo == null
@@ -61,7 +63,8 @@ public class DisponibilidadDocumentoMesaService {
                 boolean existe = tipo == TipoDocumentoMesa.DESIGNACION_MJRV
                         ? d.isJuntaCompleta() : d.getDocumentos().containsKey(tipo.getNombreTipo());
                 boolean pendiente = tipo == TipoDocumentoMesa.ACTA_FISICA_ESCRUTINIO && d.isCerrada() && !existe;
-                fila.getEstados().put(tipo.name(), estado(tipo.isDocumentoGenerable(), existe, motivo, pendiente));
+                var estado = estado(tipo.isDocumentoGenerable(), existe, motivo, pendiente);
+                fila.getEstados().put(tipo.name(), cerrado ? soloLectura(tipo, estado) : estado);
             }
         }
     }
@@ -210,10 +213,27 @@ public class DisponibilidadDocumentoMesaService {
                 pendiente ? "PENDIENTE" : !permitido ? "BLOQUEADO" : existe ? "VISUALIZAR" : "GENERAR");
     }
 
+    /**
+     * Proceso cerrado: el padrón de mesa, las credenciales de la JRV y el acta parcial quedan como se
+     * emitieron; solo se descargan. Los certificados de votación sí pueden emitirse después del cierre.
+     */
+    static EstadoDocumentoMesaDTO soloLectura(TipoDocumentoMesa tipo, EstadoDocumentoMesaDTO e) {
+        if (!tipo.isDocumentoGenerable() || tipo == TipoDocumentoMesa.CERTIFICADOS_VOTACION) return e;
+        return new EstadoDocumentoMesaDTO(false, false, e.isPuedeVisualizar(), !e.isPuedeVisualizar(),
+                e.getMotivoBloqueo() != null ? e.getMotivoBloqueo() : mensaje("reportesMesa.proceso.cerrado"),
+                e.isPuedeVisualizar() ? "VISUALIZAR" : "BLOQUEADO");
+    }
+
     /** Clave del aviso «primero genere el padrón» de los certificados de votación. */
     public static final String REQUIERE_PADRON = "reportesMesa.certificados.requiere.padron";
 
     public static String motivo(TipoDocumentoMesa tipo, DependenciasMesaDTO d, boolean revisor, boolean fecha, boolean listas) {
+        return motivo(tipo, d, revisor, fecha, listas, false);
+    }
+
+    /** {@code cerrado}: los certificados no exigen el padrón impreso, que ya no puede generarse. */
+    static String motivo(TipoDocumentoMesa tipo, DependenciasMesaDTO d, boolean revisor, boolean fecha, boolean listas,
+            boolean cerrado) {
         if (tipo == TipoDocumentoMesa.ACTA_FISICA_ESCRUTINIO) {
             if (!d.isCerrada()) return mensaje("reportesMesa.regla.actaFisica.cierre");
             return d.getDocumentos().containsKey(tipo.getNombreTipo()) ? null : mensaje("reportesMesa.regla.actaFisica.pendiente");
@@ -234,7 +254,7 @@ public class DisponibilidadDocumentoMesaService {
             if (d.getHabilitados() != d.getPersonasCertificado()) return mensaje("reportesMesa.certificados.duplicados");
             // Cada certificado lleva el número de la persona en el padrón impreso: primero el padrón. Que el
             // padrón siga vigente (misma huella) se comprueba al generar los certificados.
-            if (!d.getDocumentos().containsKey(TipoDocumentoMesa.PADRON_MESA.getNombreTipo()))
+            if (!cerrado && !d.getDocumentos().containsKey(TipoDocumentoMesa.PADRON_MESA.getNombreTipo()))
                 return mensaje(REQUIERE_PADRON);
         }
         if ((tipo == TipoDocumentoMesa.ACTA_PARCIAL || tipo == TipoDocumentoMesa.CERTIFICADOS_VOTACION) && !fecha)

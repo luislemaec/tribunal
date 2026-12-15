@@ -13,8 +13,11 @@
 
     <h:form id="frmPreliminares">
         <!-- Cada 60 s y solo con la pestaña a la vista. global="false": ni abre el diálogo de espera ni cuenta
-             como actividad del usuario (tec-sesion.js), así el cierre por inactividad sigue funcionando. -->
+             como actividad del usuario (tec-sesion.js), así el cierre por inactividad sigue funcionando.
+             Con el proceso cerrado no arranca, y se detiene si se cierra con la pantalla abierta. -->
         <p:poll interval="60" listener="#{resultadosPreliminaresController.refrescar}" global="false" process="@this" update="preAviso preDatos"
+                autoStart="#{not resultadosPreliminaresController.resultado.procesoCerrado}"
+                stop="#{resultadosPreliminaresController.resultado.procesoCerrado}"
                 onstart="return !document.hidden &amp;&amp; jQuery('.tec-preliminares').is(':visible');"/>
 
         <div class="tec-preliminares">

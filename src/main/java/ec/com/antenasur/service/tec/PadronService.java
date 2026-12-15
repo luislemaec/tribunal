@@ -24,6 +24,7 @@ import ec.com.antenasur.model.tec.ProcesoElectoral;
 import ec.com.antenasur.service.AbstractService;
 
 @Stateless
+@jakarta.interceptor.Interceptors(ProcesoAbiertoInterceptor.class)
 public class PadronService extends AbstractService<Padron, Integer, PadronFacade> {
 
     @Inject
@@ -114,6 +115,7 @@ public class PadronService extends AbstractService<Padron, Integer, PadronFacade
      * @return los padrones nuevos creados (vacío si todas las personas ya
      *         estaban asignadas)
      */
+    @RequiereProcesoAbierto
     public List<Padron> asignarIglesiaAMesa(Iglesia iglesia, Mesa mesa, ProcesoElectoral proceso) {
         List<Padron> creados = new ArrayList<>();
         if (iglesia == null || mesa == null || proceso == null) {
@@ -140,6 +142,7 @@ public class PadronService extends AbstractService<Padron, Integer, PadronFacade
      *
      * @return el {@link Padron} persistido, o null si la entrada es insuficiente
      */
+    @RequiereProcesoAbierto
     public Padron importarFilaPadron(Persona persona, Iglesia iglesia, Mesa mesa) {
         if (persona == null || iglesia == null) {
             return null;
@@ -165,6 +168,7 @@ public class PadronService extends AbstractService<Padron, Integer, PadronFacade
      * Versión por ids de {@link #asignarIglesiaAMesa(Iglesia, Mesa, Periodo)}.
      * Resuelve las entidades a partir de ids y delega al método principal.
      */
+    @RequiereProcesoAbierto
     public int asignarIglesiaAMesaPorIds(Integer iglesiaId, Integer mesaId, Integer procesoId) {
         if (iglesiaId == null || mesaId == null || procesoId == null) {
             return 0;
@@ -179,6 +183,7 @@ public class PadronService extends AbstractService<Padron, Integer, PadronFacade
         return creados.size();
     }
 
+    @RequiereProcesoAbierto
     public int quitarIglesiaDeMesaPorIds(Integer iglesiaId, Integer mesaId, Integer procesoId) {
         if (iglesiaId == null || mesaId == null || procesoId == null) {
             return 0;
@@ -287,6 +292,7 @@ public class PadronService extends AbstractService<Padron, Integer, PadronFacade
      * iglesiaPersona por sus ids embebidos. Si el id es null crea, si no
      * hidrata el padrón existente con los nuevos valores.
      */
+    @RequiereProcesoAbierto
     public PadronDTO guardarDesdeDTO(PadronDTO dto) {
         if (dto == null) {
             return null;
@@ -314,6 +320,7 @@ public class PadronService extends AbstractService<Padron, Integer, PadronFacade
         return PadronDTO.fromEntity(padronFacade.edit(actual));
     }
 
+    @RequiereProcesoAbierto
     public PadronDTO eliminarPorId(Integer id) {
         if (id == null) {
             return null;

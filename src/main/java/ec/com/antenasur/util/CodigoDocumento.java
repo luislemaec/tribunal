@@ -16,6 +16,10 @@ public final class CodigoDocumento {
     public static final String PREFIJO_ACTA_ACTUALIZACION = "AM";
     /** Acta de inscripción de lista. */
     public static final String PREFIJO_ACTA_INSCRIPCION = "AI";
+    /** Acta de resultados finales del proceso. */
+    public static final String PREFIJO_ACTA_RESULTADOS_FINALES = "RF";
+    /** Acta de proclamación de la lista electa. */
+    public static final String PREFIJO_ACTA_PROCLAMACION = "PE";
 
     private static final String ALFABETO = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
     private static final int LONGITUD = 10;

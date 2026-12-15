@@ -24,6 +24,7 @@ import ec.com.antenasur.service.AbstractService;
 import ec.com.antenasur.util.Constantes;
 
 @Stateless
+@jakarta.interceptor.Interceptors(ProcesoAbiertoInterceptor.class)
 public class CandidatoService extends AbstractService<Candidato, Integer, CandidatoFacade> {
 
     private static final Integer CARGO_PADRE_CANDIDATOS = 8;
@@ -177,6 +178,7 @@ public class CandidatoService extends AbstractService<Candidato, Integer, Candid
      * sus ids. Si el id es null hace create, si no, hidrata el candidato
      * existente.
      */
+    @RequiereProcesoAbierto
     public CandidatoDTO guardarDesdeDTO(CandidatoDTO dto) {
         if (dto == null) {
             throw new NegocioException("No se pudo determinar el candidato a guardar.");
@@ -232,6 +234,7 @@ public class CandidatoService extends AbstractService<Candidato, Integer, Candid
         return CandidatoDTO.fromEntity(candidatoFacade.edit(actual));
     }
 
+    @RequiereProcesoAbierto
     public CandidatoDTO eliminarPorId(Integer id) {
         if (id == null) {
             return null;

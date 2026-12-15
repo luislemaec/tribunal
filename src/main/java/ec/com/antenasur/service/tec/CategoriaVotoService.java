@@ -18,6 +18,7 @@ import ec.com.antenasur.service.AbstractService;
 import ec.com.antenasur.util.Constantes;
 
 @Stateless
+@jakarta.interceptor.Interceptors(ProcesoAbiertoInterceptor.class)
 public class CategoriaVotoService extends AbstractService<CategoriaVoto, Integer, CategoriaVotoFacade> {
 
     public static final String TIPO_LISTA = "LISTA";
@@ -164,6 +165,7 @@ public class CategoriaVotoService extends AbstractService<CategoriaVoto, Integer
         }
     }
 
+    @RequiereProcesoAbierto
     public CategoriaVotoDTO guardarDesdeDTO(CategoriaVotoDTO dto) {
         if (dto == null) return null;
         if (dto.getId() == null) {
@@ -184,6 +186,7 @@ public class CategoriaVotoService extends AbstractService<CategoriaVoto, Integer
         return CategoriaVotoDTO.fromEntity(categoriaVotoFacade.edit(actual));
     }
 
+    @RequiereProcesoAbierto
     public CategoriaVotoDTO eliminarPorId(Integer id) {
         if (id == null) return null;
         CategoriaVoto c = categoriaVotoFacade.find(id);

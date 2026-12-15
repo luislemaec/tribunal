@@ -52,6 +52,7 @@ public class ResultadosPreliminaresService {
             return resultado;
         }
         resultado.setProcesoNombre(proceso.getNombre());
+        resultado.setProcesoCerrado(proceso.isProcesoCerrado());
         CronogramaFase sufragio = cronogramaFaseFacade.getFasePorTipo(proceso.getId(), FaseElectoral.SUFRAGIO);
         boolean vigente = sufragio != null && Boolean.TRUE.equals(sufragio.getEstado());
         resultado.setFinSufragio(vigente ? sufragio.getFechaFin() : null);

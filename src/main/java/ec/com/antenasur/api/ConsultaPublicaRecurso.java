@@ -41,11 +41,10 @@ import lombok.extern.slf4j.Slf4j;
  * enmascaradas y sin iglesia; mismo desafío anti-robot (la App lo resuelve), mismos límites por IP
  * y global, y la misma caché. Es pública en {@code FiltroApiMovil.RUTAS_PUBLICAS}.
  *
- * <p>En la App la consulta está disponible hasta el fin de la fase SUFRAGIO activa del cronograma
- * del proceso activo (fecha y hora configuradas por el Tribunal; se relee cada 60 s). Sin esa
- * fase no hay límite. Después de esa hora el desafío y la consulta responden 403
- * {@code CONSULTA_CERRADA}, aunque el celular tenga mal la fecha o sea una App antigua. La página
- * web consultar.jsf no cambia.</p>
+ * <p>Disponible, igual que la página web consultar.jsf, hasta el fin de la fase SUFRAGIO activa del
+ * proceso activo o hasta que el Tribunal cierre el proceso, lo primero (se relee cada 60 s). Después
+ * el desafío y la consulta responden 403 {@code CONSULTA_CERRADA}, aunque el celular tenga mal la
+ * fecha o sea una App antigua.</p>
  */
 @Path("/publico/lugar-votacion")
 @RequestScoped
@@ -67,7 +66,7 @@ public class ConsultaPublicaRecurso {
     @GET
     @Path("/disponibilidad")
     public Response disponibilidad() {
-        OffsetDateTime hasta = hasta(consulta.finSufragioVigente());
+        OffsetDateTime hasta = hasta(consulta.cierreConsulta());
         CacheControl cache = new CacheControl();
         cache.setMaxAge(60);
         return Response.ok(new Disponibilidad(disponible(hasta, Instant.now()),
@@ -131,6 +130,7 @@ public class ConsultaPublicaRecurso {
             case CEDULA_INVALIDA -> error(400, "CEDULA_INVALIDA", "consultaLugar.mensaje.cedula.invalida");
             case VERIFICACION -> error(400, "VERIFICACION_FALLIDA", "consultaLugar.mensaje.verificacion");
             case LIMITE -> error(429, "DEMASIADAS_CONSULTAS", "consultaLugar.mensaje.limite");
+            case CERRADA -> error(403, "CONSULTA_CERRADA", "consultaLugar.cerrada.detalle");
             case OCUPADO -> error(503, "SERVICIO_OCUPADO", "consultaLugar.mensaje.ocupado");
         };
     }
@@ -148,14 +148,14 @@ public class ConsultaPublicaRecurso {
 
     /** 403 CONSULTA_CERRADA si ya pasó la hora límite; null si sigue abierta. */
     private Response cerrada() {
-        OffsetDateTime hasta = hasta(consulta.finSufragioVigente());
+        OffsetDateTime hasta = hasta(consulta.cierreConsulta());
         if (disponible(hasta, Instant.now())) {
             return null;
         }
         return AutenticacionRecurso.error(Response.Status.FORBIDDEN, "CONSULTA_CERRADA", mensajeCerrada(hasta));
     }
 
-    /** Fin del sufragio en hora de Ecuador; null (sin fase SUFRAGIO) = sin límite. */
+    /** Cierre de la consulta en hora de Ecuador; null = sin límite. */
     public static OffsetDateTime hasta(Date finSufragio) {
         return finSufragio == null ? null : finSufragio.toInstant().atZone(ECUADOR).toOffsetDateTime();
     }

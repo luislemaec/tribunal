@@ -31,4 +31,18 @@ public class ProcesoElectoralFacade extends AbstractFacade<ProcesoElectoral, Int
             return null;
         }
     }
+
+    /**
+     * Proceso activo bloqueado para escritura (cierre y reapertura): serializa las operaciones del
+     * Tribunal sobre el mismo proceso y relee su estado actual. Null si no hay proceso activo.
+     */
+    public ProcesoElectoral getActivoParaActualizar() {
+        ProcesoElectoral activo = getActivo();
+        if (activo == null) {
+            return null;
+        }
+        getEntityManager().lock(activo, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        getEntityManager().refresh(activo);
+        return activo;
+    }
 }

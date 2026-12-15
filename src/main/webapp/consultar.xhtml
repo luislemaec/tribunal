@@ -2,7 +2,8 @@
      (templatePublico.xhtml: barra superior, migas y pie institucional, sin sesión ni acceso al sistema).
      Privacidad: solo cédula exacta, proceso activo, nombre enmascarado y sin iglesia.
      Personas y no robots: desafío anti-robot ALTCHA verificado en el servidor (tec-consulta-lugar.js),
-     campo trampa y tiempo mínimo. Límites y caché: ConsultaLugarVotacionService. -->
+     campo trampa y tiempo mínimo. Límites y caché: ConsultaLugarVotacionService.
+     Terminado el sufragio (o cerrado el proceso) solo muestra el aviso: sin formulario ni desafío. -->
 <ui:composition xmlns="http://www.w3.org/1999/xhtml"
                 xmlns:h="jakarta.faces.html"
                 xmlns:f="jakarta.faces.core"
@@ -22,10 +23,20 @@
         <ui:include src="/WEB-INF/pageHeader.xhtml">
             <ui:param name="icono" value="pi-map-marker"/>
             <ui:param name="titulo" value="#{msg['consultaLugar.titulo']}"/>
-            <ui:param name="descripcion" value="#{msg['consultaLugar.subtitulo']}"/>
+            <ui:param name="descripcion" value="#{lugarVotacion.cerrada ? '' : msg['consultaLugar.subtitulo']}"/>
         </ui:include>
 
         <h:form id="frmLugar">
+            <h:panelGroup layout="block" styleClass="surface-card border-round-lg tec-card" rendered="#{lugarVotacion.cerrada}">
+                <div class="flex align-items-center gap-2 mb-2">
+                    <i class="pi pi-lock text-primary text-xl" aria-hidden="true"/>
+                    <h2 class="m-0 text-xl font-medium text-900">#{msg['consultaLugar.cerrada.titulo']}</h2>
+                </div>
+                <p class="mt-0 mb-3 text-700">#{msg['consultaLugar.cerrada.detalle']}</p>
+                <h:link outcome="/resultados" value="#{msg['consultaLugar.cerrada.resultados']}"/>
+            </h:panelGroup>
+
+            <ui:fragment rendered="#{not lugarVotacion.cerrada}">
             <!-- Desafío anti-robot nuevo en cada respuesta; el navegador lo resuelve en segundo plano. -->
             <span id="desafioDatos" hidden="hidden"
                   data-challenge="#{lugarVotacion.desafio.challenge}"
@@ -113,6 +124,7 @@
                     </div>
                 </div>
             </p:outputPanel>
+            </ui:fragment>
         </h:form>
     </ui:define>
 </ui:composition>

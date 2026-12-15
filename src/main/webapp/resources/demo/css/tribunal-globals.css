@@ -995,3 +995,17 @@ html body .sun-editor .se-tooltip:hover .se-tooltip-inner, html body .sun-editor
 .tec-lider__nombre { color:var(--text-color); font-size:var(--tec-fs-2xl); font-weight:var(--tec-fw-bold); line-height:var(--tec-lh-title); overflow-wrap:anywhere; }
 
 body .ui-datatable .ui-datatable-data > tr.tec-fila-lider > td { background:var(--tec-success-bg); }
+
+/* ==========================================================================
+ * Carga del acta firmada (candidatos.xhtml, cierreProceso.xhtml): el botón
+ * ocupa el ancho de su contenedor, sin los recuadros del fileUpload.
+ * ========================================================================== */
+.tec-acta-upload .ui-fileupload-choose { width:100%; justify-content:center; }
+
+body .tec-acta-upload.ui-fileupload .ui-fileupload-buttonbar { padding:0; border:0 none; background:transparent; }
+
+/* Deshabilitado (aún no hay acta generada o ya está firmada): el tema oculta los botones
+   deshabilitados de la barra del fileUpload y dejaba dos recuadros vacíos. Se muestra
+   «Cargar acta firmada» deshabilitado y se oculta el área de archivos mientras está vacía. */
+body .tec-acta-upload .ui-fileupload-buttonbar .ui-button.ui-fileupload-choose.ui-state-disabled { display:inline-flex; }
+.tec-acta-upload .ui-fileupload-content:has(.ui-fileupload-files > div:empty) { display:none; }

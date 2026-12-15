@@ -346,6 +346,21 @@ public final class CatalogoActividades {
 		// Diferencia de papeletas justificada por el Tribunal al validar (EscrutinioService.validarResultadosFinalesDTO).
 		r.add(regla("Justificó cuadre de papeletas", ESCRUTINIO, EXITOSO, DETALLE_ESTRUCTURADO,
 				firma("justifica_cuadre_papeletas |", "resultado: exitoso")));
+		// Cierre del proceso electoral (CierreProcesoService): cierre, reapertura, mesas no computadas y empate.
+		r.add(regla("Cerró el proceso electoral", PROCESO_ELECTORAL, EXITOSO, DETALLE_ESTRUCTURADO,
+				firma("cierre_proceso |", "resultado: exitoso")));
+		r.add(regla("Reabrió el proceso electoral", PROCESO_ELECTORAL, EXITOSO, DETALLE_ESTRUCTURADO,
+				firma("reapertura_proceso |", "resultado: exitoso")));
+		r.add(regla("Generó las actas del cierre del proceso", PROCESO_ELECTORAL, EXITOSO, DETALLE_ESTRUCTURADO,
+				firma("genera_actas_cierre |", "resultado: exitoso")));
+		r.add(regla("Cargó un acta firmada del cierre del proceso", PROCESO_ELECTORAL, EXITOSO, DETALLE_ESTRUCTURADO,
+				firma("carga_acta_cierre_firmada |", "resultado: exitoso")));
+		r.add(regla("Justificó mesa no computada", ESCRUTINIO, EXITOSO, DETALLE_ESTRUCTURADO,
+				firma("justifica_mesa_no_computada |", "resultado: exitoso")));
+		r.add(regla("Retiró justificación de mesa no computada", ESCRUTINIO, EXITOSO, DETALLE_ESTRUCTURADO,
+				firma("retira_mesa_no_computada |", "resultado: exitoso")));
+		r.add(regla("Resolvió empate del proceso", PROCESO_ELECTORAL, EXITOSO, DETALLE_ESTRUCTURADO,
+				firma("resuelve_empate_proceso |", "resultado: exitoso")));
 		// Designación aceptada desde otra mesa del padrón (MiembroJRVService.designarMiembroOtraMesa).
 		r.add(regla("Designó miembro JRV de otra mesa", JRV, EXITOSO, DETALLE_ESTRUCTURADO,
 				firma("designa_jrv_otra_mesa |", "resultado: exitoso")));

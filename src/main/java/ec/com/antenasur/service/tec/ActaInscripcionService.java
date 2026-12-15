@@ -10,7 +10,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
-import com.itextpdf.text.pdf.PdfReader;
 
 import jakarta.annotation.Resource;
 import jakarta.ejb.SessionContext;
@@ -38,10 +37,10 @@ import ec.com.antenasur.util.Constantes;
 import ec.com.antenasur.util.RepositorioDocumentos;
 
 @Stateless
+@jakarta.interceptor.Interceptors(ProcesoAbiertoInterceptor.class)
 public class ActaInscripcionService {
 
     private static final int CARGO_PADRE_CANDIDATOS = 8;
-    private static final long TAMANIO_MAXIMO_FIRMADA = 10L * 1024L * 1024L;
 
     @Inject private ListaFacade listaFacade;
     @Inject private ProcesoElectoralFacade procesoFacade;
@@ -95,6 +94,7 @@ public class ActaInscripcionService {
         return estado;
     }
 
+    @RequiereProcesoAbierto
     public Documentos generar(Integer listaId, Integer procesoId) {
         ContextoActa contexto = cargarContexto(listaId, procesoId, true);
         validarCompleta(contexto);
@@ -137,6 +137,7 @@ public class ActaInscripcionService {
         }
     }
 
+    @RequiereProcesoAbierto
     public Documentos cargarFirmada(Integer listaId, Integer procesoId,
             String nombreOriginal, byte[] contenido) {
         validarPdf(nombreOriginal, contenido);
@@ -251,23 +252,9 @@ public class ActaInscripcionService {
     }
 
     private void validarPdf(String nombre, byte[] contenido) {
-        if (contenido == null || contenido.length == 0) {
-            throw new NegocioException(mensaje("form.candidatos.acta.error.empty"));
-        }
-        if (contenido.length > TAMANIO_MAXIMO_FIRMADA) {
-            throw new NegocioException(mensaje("form.candidatos.acta.error.max.size"));
-        }
-        if (nombre == null || !nombre.toLowerCase().endsWith(".pdf")) {
-            throw new NegocioException(mensaje("form.candidatos.acta.error.only.pdf"));
-        }
-        try {
-            PdfReader lector = new PdfReader(contenido);
-            if (lector.getNumberOfPages() < 1) {
-                throw new IOException("PDF sin paginas");
-            }
-            lector.close();
-        } catch (Exception e) {
-            throw new NegocioException(mensaje("form.candidatos.acta.error.invalid.pdf"));
+        String error = ValidadorPdfFirmado.error(nombre, contenido);
+        if (error != null) {
+            throw new NegocioException(mensaje(error));
         }
     }
 

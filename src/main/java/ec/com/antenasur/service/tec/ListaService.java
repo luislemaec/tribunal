@@ -19,6 +19,7 @@ import ec.com.antenasur.service.AbstractService;
 import ec.com.antenasur.util.Constantes;
 
 @Stateless
+@jakarta.interceptor.Interceptors(ProcesoAbiertoInterceptor.class)
 public class ListaService extends AbstractService<Lista, Integer, ListaFacade> {
 
     @Inject
@@ -64,10 +65,12 @@ public class ListaService extends AbstractService<Lista, Integer, ListaFacade> {
         return listaFacade.contar(termino, incluirInactivas);
     }
 
+    @RequiereProcesoAbierto
     public ListaDTO guardarDesdeDTO(ListaDTO dto) {
         return guardarDesdeDTO(dto, procesoActivoId());
     }
 
+    @RequiereProcesoAbierto
     public ListaDTO guardarDesdeDTO(ListaDTO dto, Integer procesoId) {
         if (dto == null) {
             throw new NegocioException("No se pudo determinar la lista electoral a guardar.");
@@ -112,6 +115,7 @@ public class ListaService extends AbstractService<Lista, Integer, ListaFacade> {
         return ListaDTO.fromEntity(persistida);
     }
 
+    @RequiereProcesoAbierto
     public ListaDTO eliminarPorId(Integer id) {
         if (id == null) return null;
         Lista l = listaFacade.find(id);
@@ -129,10 +133,12 @@ public class ListaService extends AbstractService<Lista, Integer, ListaFacade> {
         return ListaDTO.fromEntity(eliminada);
     }
 
+    @RequiereProcesoAbierto
     public ListaDTO reactivarPorId(Integer id) {
         return reactivarPorId(id, procesoActivoId());
     }
 
+    @RequiereProcesoAbierto
     public ListaDTO reactivarPorId(Integer id, Integer procesoId) {
         validarProceso(procesoId);
         Lista lista = listaFacade.buscarPorIdIncluyendoInactivas(id);

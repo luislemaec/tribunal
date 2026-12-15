@@ -79,6 +79,59 @@ public class ProcesoElectoral extends EntidadAuditable implements Serializable {
     @Column(name = "proce_activo", nullable = false)
     private Boolean activo;
 
+    /**
+     * Cerrado por el Tribunal (pantalla Cierre del proceso): resultados finales. Sigue siendo el
+     * proceso de consulta, pero todo lo que modifica sus datos queda en solo lectura.
+     */
+    @Setter @Getter
+    @Column(name = "proce_cerrado", nullable = false)
+    private Boolean cerrado = Boolean.FALSE;
+
+    @Setter @Getter
+    @Temporal(TemporalType.TIMESTAMP)
+    @Column(name = "proce_f_cierre")
+    private Date fechaCierre;
+
+    @Setter @Getter
+    @Column(name = "proce_u_cierre", length = 255)
+    private String usuarioCierre;
+
+    @Setter @Getter
+    @Column(name = "proce_motivo_cierre", length = 1000)
+    private String motivoCierre;
+
+    @Setter @Getter
+    @Temporal(TemporalType.TIMESTAMP)
+    @Column(name = "proce_f_reapertura")
+    private Date fechaReapertura;
+
+    @Setter @Getter
+    @Column(name = "proce_u_reapertura", length = 255)
+    private String usuarioReapertura;
+
+    @Setter @Getter
+    @Column(name = "proce_motivo_reapertura", length = 1000)
+    private String motivoReapertura;
+
+    /** Lista proclamada al cerrar: la más votada o, con empate, la que resolvió el Tribunal. */
+    @Setter @Getter
+    @Column(name = "lista_id_proclamada")
+    private Integer listaProclamadaId;
+
+    /** Cómo resolvió el Tribunal el empate en el primer lugar (vacío si no hubo empate). */
+    @Setter @Getter
+    @Column(name = "proce_resolucion_empate", length = 1000)
+    private String resolucionEmpate;
+
+    /** Base reglamentaria escrita por el Tribunal al cerrar; se imprime en las actas del cierre. */
+    @Setter @Getter
+    @Column(name = "proce_base_reglamentaria", length = 2000)
+    private String baseReglamentaria;
+
     public ProcesoElectoral() {
+    }
+
+    public boolean isProcesoCerrado() {
+        return Boolean.TRUE.equals(cerrado);
     }
 }

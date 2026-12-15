@@ -67,6 +67,13 @@ public class ResultadoPublicoController implements Serializable {
     @Getter
     private Date ultimaActualizacion;
 
+    /** Proceso cerrado: resultados finales, la pantalla deja de actualizarse sola. */
+    @Getter
+    private boolean procesoCerrado;
+
+    @Getter
+    private Date fechaCierre;
+
     @PostConstruct
     public void init() {
         actualizar();
@@ -83,6 +90,8 @@ public class ResultadoPublicoController implements Serializable {
             totalVotosRegistrados = snapshot.getTotalVotosRegistrados();
             resultadosChartModel = snapshot.getResultadosChartModel();
             ultimaActualizacion = snapshot.getUltimaActualizacion();
+            procesoCerrado = snapshot.isProcesoCerrado();
+            fechaCierre = snapshot.getFechaCierre();
         } catch (Exception e) {
             log.error("ERROR AL ACTUALIZAR RESULTADOS PUBLICOS", e);
         }

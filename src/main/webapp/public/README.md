@@ -42,11 +42,24 @@ Los resultados se publican **desde el fin de la fase SUFRAGIO** del cronograma d
 - Si el proceso no tiene fase SUFRAGIO activa con fecha de fin, **no se publica** y la página indica que
   la fecha de votación aún no está programada.
 
+### Actualización y resultados finales
+
+- Con el proceso abierto, la página se actualiza sola **cada 5 minutos** (no con la pestaña oculta;
+  al volver a ella se actualiza si ya tocaba). El botón Actualizar revalida en el acto (ETag: 304 si nada cambió).
+- Cuando el Tribunal **cierra el proceso** (`publication.final = true`), los resultados son finales: la página
+  muestra «Resultados finales» con la fecha de cierre y **deja de actualizarse sola**; queda el botón Actualizar.
+  El servidor reconstruye la caché solo cada 10 minutos (y en el acto al cerrar o reabrir) y el navegador
+  puede reutilizar la respuesta 5 minutos (`max-age=300`; abierto, 15 s).
+
 Contrato de `resultados.json`:
 
 - `generatedAt`: hora en que se generaron los datos.
 - `hasActiveProcess`, `process.id`, `process.name`.
-- `publication`: `available` (si ya se pueden mostrar resultados), `votingStart` y `votingEnd` (fase SUFRAGIO).
+- `publication`: `available` (si ya se pueden mostrar resultados), `votingStart` y `votingEnd` (fase SUFRAGIO),
+  `final` (proceso cerrado por el Tribunal: resultados finales) y `closedAt` (fecha de cierre; vacío si no está cerrado).
+- `finalResults`: `null` mientras el proceso esté abierto. Cerrado: `proclaimed` (`number`, `listName`,
+  `tieResolution`; `null` si no hay lista proclamada), `elected` (`position`, `name`, `church`) y
+  `notComputed` (`canton`, `parroquia`, `recinto`, `mesa`, `reason`).
 - `summary`: `totalMesas` (mesas con padrón en el proceso), `mesasCerradas` (con acta validada),
   `mesasPendientes`, `totalVotosListas`, `validVotes` (suma de las listas), `blankVotes`, `nullVotes`,
   `totalVotes`, `porcentajeMesasCerradas`, `porcentajeMesasCerradasEntero`.

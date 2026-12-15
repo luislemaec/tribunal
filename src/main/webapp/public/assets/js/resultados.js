@@ -2,7 +2,8 @@
 (function () {
     "use strict";
 
-    const REFRESH_MS = 60000;
+    // Mientras el proceso siga abierto se actualiza cada 5 minutos; cerrado, no se actualiza sola.
+    const REFRESH_MS = 300000;
 
     const state = {
         data: null,
@@ -49,7 +50,8 @@
     });
 
     /* ---------- Eventos ---------- */
-    $("refreshButton").addEventListener("click", loadResults);
+    // El botón revalida con el servidor (ETag): si nada cambió, la respuesta es un 304 sin cuerpo.
+    $("refreshButton").addEventListener("click", () => loadResults(true));
     $("clearFiltersButton").addEventListener("click", () => {
         state.filters = {canton: "", parroquia: "", recinto: ""};
         state.tableSearch = "";
@@ -110,10 +112,12 @@
                 state.offsetMs = fechaServidor - Date.now();
             }
             state.data = await response.json();
-            state.nextRefreshAt = Date.now() + REFRESH_MS;
+            state.nextRefreshAt = procesoCerrado() ? null : Date.now() + REFRESH_MS;
             renderAll();
         } catch (error) {
             console.error("No se pudo cargar resultados públicos", error);
+            // Reintento en el siguiente ciclo, salvo que ya se sepa que el proceso está cerrado.
+            state.nextRefreshAt = procesoCerrado() ? null : Date.now() + REFRESH_MS;
             setStatus(false, "Sin conexión");
             $("refreshMeta").textContent = "No se pudo actualizar";
         } finally {
@@ -205,6 +209,12 @@
     function publicacionDisponible() {
         const pub = state.data && state.data.publication;
         return !pub || pub.available === true;
+    }
+
+    /** El Tribunal cerró el proceso: los resultados son finales y la página no se actualiza sola. */
+    function procesoCerrado() {
+        const pub = state.data && state.data.publication;
+        return Boolean(pub && pub.final === true);
     }
 
     function ahoraServidor() {
@@ -299,8 +309,10 @@
             renderCountdown();
             return;
         } else {
-            setStatus(true, "Publicado");
+            setStatus(true, procesoCerrado() ? "Resultados finales" : "Publicado");
         }
+        renderFinalNotice();
+        renderFinalResults();
         $("totalMesas").textContent = formatNumber(summary.totalMesas);
         $("mesasCerradas").textContent = formatNumber(summary.mesasCerradas);
         $("mesasPendientes").textContent = formatNumber(summary.mesasPendientes);
@@ -325,6 +337,44 @@
         renderTables();
     }
 
+    function renderFinalNotice() {
+        const cerrado = procesoCerrado() && publicacionDisponible();
+        $("finalNotice").classList.toggle("hidden", !cerrado);
+        const cierre = cerrado ? state.data.publication.closedAt : "";
+        $("finalClosedAt").textContent = cierre ? "Proceso cerrado el " + formatDate(cierre) : "";
+    }
+
+    /** Proceso cerrado: lista proclamada, resolución del empate, candidatos electos y mesas no computadas. */
+    function renderFinalResults() {
+        const final = procesoCerrado() && publicacionDisponible() ? state.data.finalResults : null;
+        $("finalPanel").classList.toggle("hidden", !final);
+        if (!final) {
+            return;
+        }
+        const lista = final.proclaimed;
+        $("proclaimedText").textContent = lista
+            ? "El Tribunal Electoral proclamó electa a la Lista " + lista.number
+                + (lista.listName ? " - " + lista.listName : "") + "."
+            : "El Tribunal Electoral aún no registra la lista proclamada.";
+        const resolucion = lista && lista.tieResolution ? lista.tieResolution : "";
+        $("tieResolution").textContent = resolucion ? "Empate en el primer lugar. Resolución del Tribunal: " + resolucion : "";
+        $("tieResolution").classList.toggle("hidden", !resolucion);
+
+        const electos = Array.isArray(final.elected) ? final.elected : [];
+        const celda = (etiqueta, valor) => `<td data-label="${etiqueta}">${valor}</td>`;
+        $("electedBody").innerHTML = electos.map(e => "<tr>" + celda("Dignidad", escapeHtml(e.position))
+            + celda("Nombre", "<strong>" + escapeHtml(e.name) + "</strong>") + celda("Iglesia", escapeHtml(e.church))
+            + "</tr>").join("");
+        $("electedWrap").classList.toggle("hidden", electos.length === 0);
+        $("emptyElected").classList.toggle("hidden", electos.length > 0);
+
+        const noComputadas = Array.isArray(final.notComputed) ? final.notComputed : [];
+        $("notComputedBody").innerHTML = noComputadas.map(m => "<tr>" + celda("Cantón", escapeHtml(m.canton))
+            + celda("Parroquia", escapeHtml(m.parroquia)) + celda("Recinto", escapeHtml(m.recinto))
+            + celda("Mesa", escapeHtml(m.mesa)) + celda("Motivo", escapeHtml(m.reason)) + "</tr>").join("");
+        $("notComputedBlock").classList.toggle("hidden", noComputadas.length === 0);
+    }
+
     function setStatus(ok, texto) {
         $("statusPill").className = ok ? "status-pill" : "status-pill is-warning";
         $("statusPill").textContent = texto;
@@ -337,7 +387,8 @@
 
     function renderLeader(resumen) {
         const summary = state.data.summary || {};
-        const final = Number(summary.porcentajeMesasCerradas) >= 100 && !hayFiltroZona();
+        const cerrado = procesoCerrado();
+        const final = cerrado || (Number(summary.porcentajeMesasCerradas) >= 100 && !hayFiltroZona());
         const [primero, segundo] = resumen.ranking;
         const hayVotos = primero && primero.votos > 0;
         const empate = hayVotos && segundo && segundo.votos === primero.votos;
@@ -350,7 +401,9 @@
 
         const status = $("leaderStatus");
         status.classList.toggle("is-final", final);
-        status.textContent = final
+        status.textContent = cerrado
+            ? "Resultados finales"
+            : final
             ? "Resultado con el 100 % de las mesas validadas"
             : "Resultado parcial · " + formatPercent(summary.porcentajeMesasCerradas) + " de las mesas contadas y validadas";
 
@@ -365,7 +418,11 @@
             $("leaderName").textContent = empatadas.map(item => item.titulo).join(" y ");
             $("leaderListName").textContent = empatadas.map(item => item.nombre).filter(Boolean).join(" · ");
             $("leaderSlogan").textContent = "";
-            $("leaderLead").textContent = `${empatadas.length} listas tienen la misma cantidad de votos.`;
+            const proclamada = cerrado && !hayFiltroZona() && state.data.finalResults
+                ? state.data.finalResults.proclaimed : null;
+            $("leaderLead").textContent = proclamada
+                ? `${empatadas.length} listas empataron en votos. El Tribunal proclamó a la Lista ${proclamada.number}.`
+                : `${empatadas.length} listas tienen la misma cantidad de votos.`;
             card.style.removeProperty("--leader-color");
         } else {
             $("leaderLabel").textContent = final ? "Lista más votada" : "Va ganando";
@@ -514,21 +571,41 @@
         $("refreshButton").disabled = loading;
         if (loading) {
             $("refreshMeta").textContent = "Actualizando…";
-        } else if (state.nextRefreshAt) {
+        } else {
             updateRefreshMeta();
         }
     }
 
     function updateRefreshMeta() {
-        if (!state.nextRefreshAt || state.loading) {
+        if (!state.data || state.loading) {
+            return;
+        }
+        if (procesoCerrado()) {
+            $("refreshMeta").textContent = "Resultados finales: la página no se actualiza automáticamente";
             return;
         }
         if (enCuentaRegresiva()) {
             $("refreshMeta").textContent = "Se actualizará al terminar la votación";
             return;
         }
-        const remaining = Math.max(Math.ceil((state.nextRefreshAt - Date.now()) / 1000), 0);
-        $("refreshMeta").textContent = `Próxima actualización en ${remaining} s`;
+        if (!state.nextRefreshAt) {
+            return;
+        }
+        const restante = Math.max(Math.ceil((state.nextRefreshAt - Date.now()) / 1000), 0);
+        const minutos = Math.floor(restante / 60);
+        const segundos = restante % 60;
+        $("refreshMeta").textContent = minutos > 0
+            ? `Próxima actualización en ${minutos} min ${dosDigitos(segundos)} s`
+            : `Próxima actualización en ${segundos} s`;
+    }
+
+    /**
+     * Actualización automática cada REFRESH_MS: no durante la cuenta regresiva, ni con el proceso
+     * cerrado, ni con la pestaña oculta (al volver a ella se actualiza si ya tocaba).
+     */
+    function tocaActualizar() {
+        return !state.loading && state.nextRefreshAt !== null && Date.now() >= state.nextRefreshAt
+            && !document.hidden && !enCuentaRegresiva() && !procesoCerrado();
     }
 
     function fillSelect(id, values, placeholder, selected) {
@@ -591,14 +668,12 @@
     }
 
     loadResults();
+    // Mientras corre la cuenta regresiva no se consulta al servidor: la única consulta ocurre al llegar a cero.
     setInterval(() => {
         updateRefreshMeta();
         tickCountdown();
-    }, 1000);
-    // Mientras corre la cuenta regresiva no se consulta al servidor: la única consulta ocurre al llegar a cero.
-    setInterval(() => {
-        if (!enCuentaRegresiva()) {
+        if (tocaActualizar()) {
             loadResults();
         }
-    }, REFRESH_MS);
+    }, 1000);
 })();
