@@ -1,0 +1,17 @@
+# EJECUCION MANUAL Y OPCIONAL. Respaldar standalone.xml antes. Termina con reload.
+# TribunalRealm solo reconoce usuarios, asignaciones y roles activos (estado = true), la misma regla
+# que TEC aplica despues del ingreso. No cambia claves ni el realm del QR.
+# Precondicion: las dos consultas actuales son las originales; si difieren, no se cambia nada.
+if (result != "SELECT usu_clave FROM tb_usuario WHERE usu_nombre = ?") of /subsystem=elytron/jdbc-realm=TribunalRealm:read-attribute(name=principal-query[0].sql)
+    echo ERROR: la consulta de la clave es distinta. Revisar antes de continuar.
+    quit
+end-if
+if (result != "SELECT r.rol_nombre FROM tb_role_user ru, tb_usuario u, tb_rol r WHERE ru.rol_id = r.rol_id AND ru.usu_id = u.usu_id AND u.usu_nombre = ?") of /subsystem=elytron/jdbc-realm=TribunalRealm:read-attribute(name=principal-query[1].sql)
+    echo ERROR: la consulta de los roles es distinta. Revisar antes de continuar.
+    quit
+end-if
+batch
+/subsystem=elytron/jdbc-realm=TribunalRealm:write-attribute(name=principal-query[0].sql,value="SELECT usu_clave FROM tb_usuario WHERE usu_nombre = ? AND estado = true")
+/subsystem=elytron/jdbc-realm=TribunalRealm:write-attribute(name=principal-query[1].sql,value="SELECT r.rol_nombre FROM tb_role_user ru, tb_usuario u, tb_rol r WHERE ru.rol_id = r.rol_id AND ru.usu_id = u.usu_id AND u.usu_nombre = ? AND u.estado = true AND ru.estado = true AND r.estado = true")
+run-batch
+reload

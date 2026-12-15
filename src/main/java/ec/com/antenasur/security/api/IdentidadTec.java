@@ -6,6 +6,8 @@ import org.wildfly.security.auth.server.SecurityIdentity;
 import org.wildfly.security.auth.server.ServerAuthenticationContext;
 import org.wildfly.security.evidence.PasswordGuessEvidence;
 
+import ec.com.antenasur.security.acceso.ClaveSenuelo;
+
 /**
  * Identidad Elytron para la API móvil, construida con el mismo dominio de la web
  * ({@code TribunalSecurityDomain}, que WildFly asocia al despliegue): mismo realm, misma
@@ -29,6 +31,8 @@ public final class IdentidadTec {
             contexto.setAuthenticationName(usuario);
             if (!contexto.exists()) {
                 contexto.fail();
+                // Mismo tiempo de respuesta que un usuario real con clave equivocada.
+                ClaveSenuelo.verificar();
                 return null;
             }
             PasswordGuessEvidence evidencia = new PasswordGuessEvidence(clave);
@@ -42,6 +46,16 @@ public final class IdentidadTec {
             }
             contexto.succeed();
             return contexto.getAuthorizedIdentity();
+        }
+    }
+
+    /** El usuario existe en el realm. Uso interno tras un rechazo: no informar el resultado al cliente. */
+    public static boolean existe(String usuario) throws RealmUnavailableException {
+        try (ServerAuthenticationContext contexto = dominio().createNewAuthenticationContext()) {
+            contexto.setAuthenticationName(usuario);
+            boolean existe = contexto.exists();
+            contexto.fail();
+            return existe;
         }
     }
 

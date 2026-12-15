@@ -1,0 +1,15 @@
+# /etc/fail2ban/jail.d/tec-seguridad.local
+# Ajustar logpath a la ruta real de WildFly. Activar (enabled = true) despues de probar el filtro.
+[tec-seguridad]
+enabled  = false
+filter   = tec-seguridad
+backend  = polling
+logpath  = /opt/wildfly/standalone/log/tec-seguridad.log
+port     = http,https
+protocol = tcp
+# TEC ya conto 100 fallos antes de emitir el evento.
+maxretry = 1
+findtime = 10m
+bantime  = 1h
+# Agregar aqui la IP publica de la oficina del Tribunal y de los recintos conocidos.
+ignoreip = 127.0.0.1/8 ::1

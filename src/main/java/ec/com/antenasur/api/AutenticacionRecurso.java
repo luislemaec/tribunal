@@ -30,9 +30,15 @@ import ec.com.antenasur.dto.AuthDataDTO;
 import ec.com.antenasur.dto.UsuarioDTO;
 import ec.com.antenasur.exception.NegocioException;
 import ec.com.antenasur.model.tec.Proceso;
+import ec.com.antenasur.security.acceso.ControlIntentosLogin;
+import ec.com.antenasur.security.acceso.FormatoUsuario;
+import ec.com.antenasur.security.acceso.RegistroSeguridad;
+import ec.com.antenasur.security.acceso.RegistroSeguridad.Canal;
+import ec.com.antenasur.security.acceso.RegistroSeguridad.Causa;
+import ec.com.antenasur.security.acceso.RegistroSeguridad.Evento;
+import ec.com.antenasur.security.acceso.RegistroSeguridad.Resultado;
 import ec.com.antenasur.security.api.FiltroApiMovil;
 import ec.com.antenasur.security.api.IdentidadTec;
-import ec.com.antenasur.security.api.LimiteIntentosApi;
 import ec.com.antenasur.security.qr.ConfiguracionQr;
 import ec.com.antenasur.service.UsuarioService;
 import ec.com.antenasur.service.tec.CorreoService;
@@ -57,8 +63,7 @@ import lombok.extern.slf4j.Slf4j;
 public class AutenticacionRecurso {
 
     private static final String TIPO_TOKEN = "Bearer";
-    private static final int MAX_USUARIO = 100;
-    private static final int MAX_CLAVE = 256;
+    private static final int MAX_CLAVE = FormatoUsuario.MAXIMO_CLAVE;
 
     // Mismo formato estructurado que el login web: la bitácora los muestra como
     // «Inició sesión», «Cerró sesión» y «Cambió contraseña» (CatalogoActividades).
@@ -79,7 +84,7 @@ public class AutenticacionRecurso {
     private ProcesoService procesoService;
 
     @Inject
-    private LimiteIntentosApi limite;
+    private ControlIntentosLogin controlIntentos;
 
     @Inject
     private CorreoService correoService;
@@ -94,39 +99,62 @@ public class AutenticacionRecurso {
     @Path("/login")
     @Consumes(MediaType.APPLICATION_JSON)
     public Response login(SolicitudLogin solicitud) {
-        String usuario = solicitud == null || solicitud.getUsuario() == null ? "" : solicitud.getUsuario().trim();
+        String usuario = FormatoUsuario.normalizar(solicitud == null ? null : solicitud.getUsuario());
         String clave = solicitud == null ? null : solicitud.getClave();
-        if (usuario.isEmpty() || usuario.length() > MAX_USUARIO || clave == null || clave.isEmpty()
-                || clave.length() > MAX_CLAVE) {
+        if (usuario.isEmpty() || usuario.length() > FormatoUsuario.MAXIMO || !FormatoUsuario.claveValida(clave)) {
             return error(Response.Status.BAD_REQUEST, "SOLICITUD_INVALIDA", "Ingrese su usuario y contraseña.");
         }
         String ip = peticion.getRemoteAddr();
-        if (!limite.permitir(ip, usuario)) {
-            return error(Response.Status.TOO_MANY_REQUESTS, "DEMASIADOS_INTENTOS",
-                    "Demasiados intentos. Espere un minuto e inténtelo de nuevo.");
-        }
-        // Las identidades efímeras del QR (TECQR:) no pueden iniciar sesión por la API.
-        if (usuario.startsWith(ConfiguracionQr.PREFIJO)) {
+        // Las identidades efímeras del QR (TECQR:) no pueden iniciar sesión por la API; su prefijo tampoco
+        // cumple el formato de usuario. Nada de esto llega a Elytron.
+        if (!FormatoUsuario.valido(usuario)) {
+            evento(Resultado.RECHAZADO,
+                    usuario.startsWith(ConfiguracionQr.PREFIJO) ? Causa.PREFIJO_QR : Causa.FORMATO, ip, usuario);
+            avisarAbuso(controlIntentos.formatoInvalido(ip), ip);
             return rechazarCredenciales(usuario, ip);
         }
+        ControlIntentosLogin.Intento intento = controlIntentos.iniciar(ip, usuario);
+        if (!intento.permitido()) {
+            evento(Resultado.LIMITADO, Causa.INTENTOS, ip, usuario);
+            return Response.status(Response.Status.TOO_MANY_REQUESTS).header("Retry-After", intento.esperaSegundos())
+                    .entity(new ErrorApi("DEMASIADOS_INTENTOS",
+                            Constantes.getMensaje("msg.login.intentos", intento.esperaMinutos())))
+                    .build();
+        }
+        try {
+            return verificar(solicitud, usuario, clave, ip, intento);
+        } finally {
+            // Sin efecto si ya se contó el éxito o el fallo: solo cubre errores técnicos.
+            controlIntentos.anular(intento);
+        }
+    }
 
+    private Response verificar(SolicitudLogin solicitud, String usuario, String clave, String ip,
+            ControlIntentosLogin.Intento intento) {
         SecurityIdentity identidad;
         try {
             identidad = IdentidadTec.autenticar(usuario, clave.toCharArray());
         } catch (Exception e) {
             log.error("No se pudo verificar las credenciales en el realm de TEC", e);
+            evento(Resultado.ERROR, Causa.TECNICA, ip, usuario);
             return errorInterno();
         }
         if (identidad == null) {
+            evento(Resultado.RECHAZADO, Causa.CREDENCIALES, ip, usuario);
+            avisarAbuso(controlIntentos.fallo(intento), ip);
             return rechazarCredenciales(usuario, ip);
         }
         AuthDataDTO contexto = contexto(identidad, usuario);
         if (contexto == null || !contexto.isResolved()) {
+            evento(Resultado.RECHAZADO, Causa.SIN_CONTEXTO, ip, usuario);
+            avisarAbuso(controlIntentos.fallo(intento), ip);
             return rechazarCredenciales(usuario, ip);
         }
         boolean soloCambioClave = !Boolean.TRUE.equals(contexto.getUsuario().getPermanente());
         TokensEmitidos tokens = sesiones.emitir(contexto.getUsuario().getId(), soloCambioClave, ip,
                 solicitud.getDispositivo());
+        controlIntentos.exito(intento);
+        evento(Resultado.EXITOSO, Causa.NINGUNA, ip, usuario);
         auditar(identidad, ip, AUDITORIA_LOGIN);
         return Response.ok(respuesta(tokens, contexto)).build();
     }
@@ -264,6 +292,16 @@ public class AutenticacionRecurso {
                     parametros, usuario.getId(), Constantes.getPathLogo());
         } catch (Exception e) {
             log.error("No se pudo enviar el aviso de cambio de clave", e);
+        }
+    }
+
+    private static void evento(Resultado resultado, Causa causa, String ip, String usuario) {
+        RegistroSeguridad.registrar(Evento.LOGIN, resultado, causa, Canal.API, ip, usuario);
+    }
+
+    private static void avisarAbuso(ControlIntentosLogin.Resultado resultado, String ip) {
+        if (resultado == ControlIntentosLogin.Resultado.ABUSO_IP) {
+            RegistroSeguridad.registrar(Evento.ABUSO_IP, Resultado.LIMITADO, Causa.INTENTOS, Canal.API, ip, null);
         }
     }
 

@@ -328,6 +328,9 @@
                                 <include>**/security/qr/*Test.java</include>
                                 <!-- API móvil: sesiones, filtro, límite de intentos y roles/alcance -->
                                 <include>**/security/api/*Test.java</include>
+                                <!-- Ingreso: fuerza bruta, formato, log de seguridad e identidad Elytron -->
+                                <include>**/security/acceso/*Test.java</include>
+                                <include>**/service/AccessServiceTest.java</include>
                                 <!-- Total de páginas de las tablas lazy tras buscar -->
                                 <include>**/util/ModeloLazyTest.java</include>
                                 <!-- Resultados preliminares: mesas que suman, filtros, ranking y horario -->

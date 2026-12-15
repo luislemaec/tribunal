@@ -19,6 +19,13 @@ import ec.com.antenasur.bean.PlantillaCorreoBean;
 import ec.com.antenasur.bean.ProcesoBean;
 import ec.com.antenasur.model.Usuario;
 import ec.com.antenasur.model.tec.PlantillaCorreo;
+import ec.com.antenasur.security.acceso.ControlIntentosLogin;
+import ec.com.antenasur.security.acceso.FormatoUsuario;
+import ec.com.antenasur.security.acceso.RegistroSeguridad;
+import ec.com.antenasur.security.acceso.RegistroSeguridad.Canal;
+import ec.com.antenasur.security.acceso.RegistroSeguridad.Causa;
+import ec.com.antenasur.security.acceso.RegistroSeguridad.Evento;
+import ec.com.antenasur.security.acceso.RegistroSeguridad.Resultado;
 import ec.com.antenasur.service.UsuarioService;
 import ec.com.antenasur.service.tec.CorreoService;
 import ec.com.antenasur.util.Constantes;
@@ -32,6 +39,7 @@ public class OlvidoClaveController implements Serializable {
 
     private static final long serialVersionUID = 1L;
     private static final Logger LOG = LoggerFactory.getLogger(OlvidoClaveController.class);
+    private static final int MAX_CORREO = 255;
 
     @Inject
     ProcesoBean procesoBean;
@@ -44,6 +52,9 @@ public class OlvidoClaveController implements Serializable {
 
     @Inject
     private CorreoService correoService;
+
+    @Inject
+    private ControlIntentosLogin controlIntentos;
 
     @Setter
     @Getter
@@ -72,6 +83,19 @@ public class OlvidoClaveController implements Serializable {
             if (username == null || username.isEmpty() || correo == null || correo.isEmpty()) {
                 return;
             }
+            username = FormatoUsuario.normalizar(username);
+            String ip = JsfUtil.getIPAddress();
+            boolean formato = FormatoUsuario.valido(username) && correo.length() <= MAX_CORREO;
+            // Misma respuesta que una solicitud normal: no informa si la cuenta existe ni si se limitó.
+            if (!controlIntentos.permitirRecuperacion(ip, username) || !formato) {
+                RegistroSeguridad.registrar(Evento.RECUPERACION_CLAVE,
+                        formato ? Resultado.LIMITADO : Resultado.RECHAZADO,
+                        formato ? Causa.INTENTOS : Causa.FORMATO, Canal.WEB, ip, username);
+                JsfUtil.redirect("/recuperaClaveCorrecto.jsf");
+                return;
+            }
+            RegistroSeguridad.registrar(Evento.RECUPERACION_CLAVE, Resultado.SOLICITADO, Causa.NINGUNA, Canal.WEB,
+                    ip, username);
             UsuarioService.SolicitudRecuperacionClave solicitud = usuarioService.iniciarRecuperacionClave(username, correo);
             if (solicitud != null) {
                 usuario = solicitud.usuario();
@@ -99,7 +123,7 @@ public class OlvidoClaveController implements Serializable {
             List<String> destinatarios = new ArrayList<>();
             destinatarios.add(usuario.getCorreo());
 
-            correoService.enviarNotificacion(destinatarios, plantillaCorreoRecuperarClave, parametros,
+            correoService.enviarNotificacionEnSegundoPlano(destinatarios, plantillaCorreoRecuperarClave, parametros,
                     usuario.getId(), Constantes.getPathLogo());
         } catch (Exception e) {
             LOG.error("ERROR AL ENVIAR CORREO DE RECUPERACION", e);

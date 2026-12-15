@@ -78,4 +78,18 @@ public class CorreoService extends AbstractService<Correo, Integer, CorreoFacade
         }
         return persistido;
     }
+
+    /**
+     * Igual que {@link #enviarNotificacion}, sin esperar al servidor de correo. En la recuperación de clave,
+     * esperarlo revelaría por el tiempo de respuesta que el usuario y el correo son correctos.
+     */
+    @jakarta.ejb.Asynchronous
+    public void enviarNotificacionEnSegundoPlano(List<String> destinatarios, PlantillaCorreo plantilla,
+            HashMap<String, String> parametros, Integer usuarioId, String pathAdjunto) {
+        try {
+            enviarNotificacion(destinatarios, plantilla, parametros, usuarioId, pathAdjunto);
+        } catch (RuntimeException e) {
+            LOG.error("ERROR AL ENVIAR CORREO EN SEGUNDO PLANO", e);
+        }
+    }
 }

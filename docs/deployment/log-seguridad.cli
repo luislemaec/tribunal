@@ -1,0 +1,12 @@
+# EJECUCION MANUAL. Respaldar standalone.xml antes. No requiere reinicio.
+# Archivo propio para los eventos de ingreso de TEC: standalone/log/tec-seguridad.log
+# (rota cada dia). Sin este paso los mismos eventos salen en server.log.
+if (outcome == success) of /subsystem=logging/logger=tec.seguridad:read-resource
+    echo ERROR: la categoria tec.seguridad ya existe. No se cambio nada.
+    quit
+end-if
+batch
+/subsystem=logging/pattern-formatter=TEC-SEGURIDAD:add(pattern="%d{yyyy-MM-dd HH:mm:ss,SSS} %p %s%n")
+/subsystem=logging/periodic-rotating-file-handler=TEC-SEGURIDAD:add(named-formatter=TEC-SEGURIDAD,file={relative-to=jboss.server.log.dir,path=tec-seguridad.log},suffix=".yyyy-MM-dd",append=true,autoflush=true)
+/subsystem=logging/logger=tec.seguridad:add(level=INFO,handlers=[TEC-SEGURIDAD],use-parent-handlers=false)
+run-batch

@@ -249,14 +249,15 @@ public class PadronFacade extends AbstractFacade<Padron, Integer> {
     }
 
     public List<Integer> obtieneIglesiasEnPadronCompletasPorUbicacion(List<Integer> idParroquias) {
+        if (idParroquias == null || idParroquias.isEmpty()) {
+            return null;
+        }
         try {
-            String parametro = idParroquias.toString().replace("[", "(");
-            parametro = parametro.replace("]", ")");
-
             Query query = super.getEntityManager().createNativeQuery(
                     "SELECT v1.igl_id FROM tec.vw_total_miembros_por_iglesias v1 "
                     + "LEFT JOIN tec.vw_total_miembos_iglesias_padron v2 on v1.igl_id=v2.igl_id "
-                    + "WHERE v1.total = v2.total AND v1.gelo_id IN " + parametro + " ;");
+                    + "WHERE v1.total = v2.total AND v1.gelo_id IN (:parroquias)");
+            query.setParameter("parroquias", idParroquias);
             List<Integer> result = query.getResultList();
             if (result != null && !result.isEmpty()) {
                 return result;

@@ -86,9 +86,9 @@ public class UsuarioFacade extends AbstractFacade<Usuario, Integer> {
             if (resultList != null && !resultList.isEmpty()) {
                 return resultList.get(0);
             }
-            log.warn("findByUsuarioName('{}'): JOIN FETCH ejecutado sin error pero sin resultados", username);
+            log.warn("findByUsuarioName(): JOIN FETCH ejecutado sin error pero sin resultados");
         } catch (Exception e) {
-            log.error("findByUsuarioName('{}'): JOIN FETCH lanzó excepción, probaré fallback sin fetch", username, e);
+            log.error("findByUsuarioName(): JOIN FETCH lanzó excepción, probaré fallback sin fetch", e);
         }
 
         // Intento 2 (fallback): query simple sin JOIN FETCH. Persona se cargará
@@ -100,12 +100,12 @@ public class UsuarioFacade extends AbstractFacade<Usuario, Integer> {
             List<Usuario> resultList = query.getResultList();
 
             if (resultList != null && !resultList.isEmpty()) {
-                log.info("findByUsuarioName('{}'): resuelto vía fallback simple", username);
+                log.info("findByUsuarioName(): resuelto vía fallback simple");
                 return resultList.get(0);
             }
-            log.warn("findByUsuarioName('{}'): fallback simple tampoco encontró resultado", username);
+            log.warn("findByUsuarioName(): fallback simple tampoco encontró resultado");
         } catch (Exception e2) {
-            log.error("findByUsuarioName('{}'): fallback simple también falló", username, e2);
+            log.error("findByUsuarioName(): fallback simple también falló", e2);
         }
         return null;
     }

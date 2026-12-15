@@ -25,6 +25,15 @@ import ec.com.antenasur.dto.AuthDataDTO;
 import ec.com.antenasur.dto.RolUsuarioDTO;
 import ec.com.antenasur.dto.UsuarioDTO;
 import ec.com.antenasur.model.AccessAuditory;
+import ec.com.antenasur.security.acceso.ClaveSenuelo;
+import ec.com.antenasur.security.acceso.ControlIntentosLogin;
+import ec.com.antenasur.security.acceso.FormatoUsuario;
+import ec.com.antenasur.security.acceso.RegistroSeguridad;
+import ec.com.antenasur.security.acceso.RegistroSeguridad.Canal;
+import ec.com.antenasur.security.acceso.RegistroSeguridad.Causa;
+import ec.com.antenasur.security.acceso.RegistroSeguridad.Evento;
+import ec.com.antenasur.security.acceso.RegistroSeguridad.Resultado;
+import ec.com.antenasur.security.api.IdentidadTec;
 import ec.com.antenasur.service.AccessService;
 import ec.com.antenasur.service.MenuService;
 import ec.com.antenasur.service.UsuarioService;
@@ -62,6 +71,11 @@ public class LoginController implements Serializable {
 
     @Inject
     ProcesoBean procesoBean;
+
+    @Inject
+    private ControlIntentosLogin controlIntentos;
+
+    private transient ControlIntentosLogin.Intento intento;
 
     @Setter
     @Getter
@@ -152,9 +166,10 @@ public class LoginController implements Serializable {
     }
 
     public void login() {
-        if (loginBean.getUserName() != null && loginBean.getUserName().startsWith(
-                ec.com.antenasur.security.qr.ConfiguracionQr.PREFIJO)) {
+        loginBean.setUserName(FormatoUsuario.normalizar(loginBean.getUserName()));
+        if (loginBean.getUserName().startsWith(ec.com.antenasur.security.qr.ConfiguracionQr.PREFIJO)) {
             loginBean.setPassword(null);
+            contarFormatoInvalido(Causa.PREFIJO_QR);
             JsfUtil.addErrorMessageFromBundle("actaQr.error.acceso");
             return;
         }
@@ -170,17 +185,41 @@ public class LoginController implements Serializable {
                 redirigirSesionYaAutenticada();
                 return;
             }
+            // Formato imposible: no llega a Elytron. Mismo mensaje que una clave equivocada.
+            if (!FormatoUsuario.valido(loginBean.getUserName())
+                    || !FormatoUsuario.claveValida(loginBean.getPassword())) {
+                inicializarAuditoriaAcceso();
+                contarFormatoInvalido(Causa.FORMATO);
+                registrarErrorLogin();
+                guardarAuditoriaAcceso();
+                return;
+            }
+            intento = controlIntentos.iniciar(JsfUtil.getIPAddress(), loginBean.getUserName());
+            if (!intento.permitido()) {
+                rechazarPorIntentos();
+                return;
+            }
             inicializarAuditoriaAcceso();
             try {
                 autenticarEnContenedor(request);
             } catch (Exception e) {
+                if (esErrorTecnico(e)) {
+                    controlIntentos.anular(intento);
+                    evento(Resultado.ERROR, Causa.TECNICA);
+                    log.error("No se pudieron verificar las credenciales en el realm de TEC", e);
+                    descartarCredenciales();
+                    JsfUtil.addErrorMessageFromBundle("msg.login.no.disponible");
+                    return;
+                }
                 // Solo request.login() puede convertir el error en credenciales inválidas.
-                registrarErrorLogin(e);
+                contarFallo(Causa.CREDENCIALES);
+                registrarErrorLogin();
                 guardarAuditoriaAcceso();
                 return;
             }
 
             if (!tienePerfilWeb(request)) {
+                evento(Resultado.RECHAZADO, Causa.SIN_PERFIL);
                 cerrarAutenticacionIncompleta(request);
                 registrarSinPerfilWeb();
                 return;
@@ -189,11 +228,14 @@ public class LoginController implements Serializable {
             try {
                 AuthDataDTO authData = cargarContextoUsuarioAutenticado();
                 if (!authData.isResolved()) {
+                    contarFallo(Causa.SIN_CONTEXTO);
                     cerrarAutenticacionIncompleta(request);
                     registrarLoginRechazado();
                     return;
                 }
                 prepararSesionAutenticada(request);
+                controlIntentos.exito(intento);
+                evento(Resultado.EXITOSO, Causa.NINGUNA);
                 guardarAuditoriaAcceso();
             } catch (Throwable e) {
                 registrarErrorPosteriorAutenticacion(request, e);
@@ -206,8 +248,67 @@ public class LoginController implements Serializable {
                 registrarErrorRedireccion(request, e);
             }
         } finally {
+            // Sin efecto si el intento ya se contó: cubre los rechazos que no son una clave equivocada.
+            controlIntentos.anular(intento);
             loginBean.liberarTurnoLogin();
             log.info("=== LOGIN END ===");
+        }
+    }
+
+    /** Demasiados fallos: no se consulta a Elytron. Se informa igual exista o no el usuario. */
+    private void rechazarPorIntentos() {
+        evento(Resultado.LIMITADO, Causa.INTENTOS);
+        descartarCredenciales();
+        JsfUtil.addErrorMessage(Constantes.getMensaje("msg.login.intentos", intento.esperaMinutos()));
+    }
+
+    private void contarFallo(Causa causa) {
+        evento(Resultado.RECHAZADO, causa);
+        avisarAbuso(controlIntentos.fallo(intento));
+    }
+
+    private void contarFormatoInvalido(Causa causa) {
+        evento(Resultado.RECHAZADO, causa);
+        avisarAbuso(controlIntentos.formatoInvalido(JsfUtil.getIPAddress()));
+    }
+
+    private void avisarAbuso(ControlIntentosLogin.Resultado resultado) {
+        if (resultado == ControlIntentosLogin.Resultado.ABUSO_IP) {
+            RegistroSeguridad.registrar(Evento.ABUSO_IP, Resultado.LIMITADO, Causa.INTENTOS, Canal.WEB,
+                    JsfUtil.getIPAddress(), null);
+        }
+    }
+
+    private void evento(Resultado resultado, Causa causa) {
+        RegistroSeguridad.registrar(Evento.LOGIN, resultado, causa, Canal.WEB, JsfUtil.getIPAddress(),
+                loginBean.getUserName());
+    }
+
+    private void descartarCredenciales() {
+        loginBean.setUserName("");
+        loginBean.setPassword(null);
+    }
+
+    /** Usuario para el log: enmascarado y sin caracteres de control. */
+    private String usuarioLog() {
+        return RegistroSeguridad.enmascarar(loginBean.getUserName());
+    }
+
+    /**
+     * Distingue la caída del realm de una clave equivocada, para no hacer esperar a nadie por una falla del
+     * servidor. Si el usuario no existe iguala el tiempo de respuesta (ClaveSenuelo).
+     */
+    private boolean esErrorTecnico(Exception e) {
+        if (e.getCause() != null) {
+            return true;
+        }
+        try {
+            if (!IdentidadTec.existe(loginBean.getUserName())) {
+                ClaveSenuelo.verificar();
+            }
+            return false;
+        } catch (Exception realm) {
+            return true;
         }
     }
 
@@ -224,7 +325,7 @@ public class LoginController implements Serializable {
             Thread.currentThread().interrupt();
         }
         log.warn("Login de '{}' sin turno tras {} s: otro envío de la misma sesión sigue en curso",
-                loginBean.getUserName(), ESPERA_TURNO_LOGIN_SEGUNDOS);
+                usuarioLog(), ESPERA_TURNO_LOGIN_SEGUNDOS);
         loginBean.setPassword(null);
         JsfUtil.addWarningMessageFromBundle("msg.login.en.proceso");
         return false;
@@ -237,11 +338,11 @@ public class LoginController implements Serializable {
         String destino = Boolean.TRUE.equals(user.getPermanente()) ? resolverDestinoUsuarioPermanente()
                 : "/cambioClave.jsf";
         log.info("Segundo envío de login para '{}': la sesión ya está autenticada; se redirige a {}",
-                user.getUsername(), destino);
+                usuarioLog(), destino);
         try {
             JsfUtil.redirect(destino);
         } catch (Exception e) {
-            log.error("No se pudo redirigir la sesión ya autenticada de '{}'", user.getUsername(), e);
+            log.error("No se pudo redirigir la sesión ya autenticada de '{}'", usuarioLog(), e);
             JsfUtil.addErrorMessageFromBundle("msg.login.postauth.error");
         }
     }
@@ -258,7 +359,7 @@ public class LoginController implements Serializable {
     /** Autenticado en Elytron, pero sin un rol con perfil web (p. ej., solo Técnico o Analista). */
     private void registrarSinPerfilWeb() {
         log.warn("Login rechazado para '{}': autenticado, pero sin un rol con perfil web ({})",
-                loginBean.getUserName(), ROLES_PERFIL_WEB);
+                usuarioLog(), ROLES_PERFIL_WEB);
         JsfUtil.addErrorMessageFromBundle("msg.login.sin.perfil");
         loginBean.descartarIngresoIncompleto();
         accessAuditory.setStatus(false);
@@ -276,14 +377,16 @@ public class LoginController implements Serializable {
         this.user = authData.getUsuario();
 
         log.info("Resultado cargarContextoUsuarioAutenticado -> usuario={}, roles={}, isResolved={}",
-                user != null ? user.getUsername() : "null",
+                usuarioLog(),
                 listRolesUserString,
                 authData.isResolved());
         return authData;
     }
 
     private void inicializarAuditoriaAcceso() {
-        accessAuditory = new AccessAuditory(loginBean.getUserName(), JsfUtil.getTimestamp(), JsfUtil.getIPAddress());
+        String usuario = FormatoUsuario.valido(loginBean.getUserName()) ? loginBean.getUserName()
+                : "<formato-invalido>";
+        accessAuditory = new AccessAuditory(usuario, JsfUtil.getTimestamp(), JsfUtil.getIPAddress());
     }
 
     private void registrarLoginRechazado() {
@@ -297,22 +400,20 @@ public class LoginController implements Serializable {
 
     private String obtenerMotivoRechazo() {
         if (user == null) {
-            return "Usuario no existe o estÃ¡ inactivo";
+            return "Usuario no existe o está inactivo";
         }
         if (listaRolesUsuario == null || listaRolesUsuario.isEmpty()) {
             return "El usuario no tiene roles asignados con prefijo '" + prefijoRoles + "' (ni es Superadmin)";
         }
-        return "Datos de autenticaciÃ³n incompletos";
+        return "Datos de autenticación incompletos";
     }
 
     private void autenticarEnContenedor(HttpServletRequest request) throws Exception {
         if (request.getUserPrincipal() != null) {
             request.logout();
         }
-        log.info("Invocando request.login() para '{}'", loginBean.getUserName());
         try {
             request.login(loginBean.getUserName(), loginBean.getPassword());
-            log.info("request.login() OK");
         } finally {
             loginBean.setPassword(null);
         }
@@ -322,7 +423,7 @@ public class LoginController implements Serializable {
         try {
             request.logout();
         } catch (Exception e) {
-            log.error("Error cerrando autenticaciÃ³n incompleta para usuario '{}'", loginBean.getUserName(), e);
+            log.error("Error cerrando autenticación incompleta para usuario '{}'", usuarioLog(), e);
         }
     }
 
@@ -346,7 +447,7 @@ public class LoginController implements Serializable {
         try {
             sesionesWebEnLinea.registrar(httpSession, user != null ? user.getUsername() : null);
         } catch (RuntimeException e) {
-            log.warn("No se pudo registrar la sesion en linea de '{}'", loginBean.getUserName(), e);
+            log.warn("No se pudo registrar la sesion en linea de '{}'", usuarioLog(), e);
         }
     }
 
@@ -383,8 +484,7 @@ public class LoginController implements Serializable {
         return "/dashboard.jsf";
     }
 
-    private void registrarErrorLogin(Exception e) {
-        log.warn("Autenticación rechazada para usuario '{}'", loginBean.getUserName());
+    private void registrarErrorLogin() {
         JsfUtil.addErrorMessageFromBundle("msg.invalid.credentials");
         procesoBean.registraLoginFallido(loginBean.getUserName());
         loginBean.setUserName("");
@@ -394,14 +494,14 @@ public class LoginController implements Serializable {
 
     private void registrarErrorPosteriorAutenticacion(HttpServletRequest request, Throwable e) {
         log.error("Autenticación correcta, pero falló una operación posterior para usuario '{}'",
-                loginBean.getUserName(), e);
+                usuarioLog(), e);
         cerrarIngresoIncompleto(request);
         JsfUtil.addErrorMessageFromBundle("msg.login.postauth.error");
     }
 
     private void registrarErrorRedireccion(HttpServletRequest request, Throwable e) {
         log.error("La autenticación fue correcta, pero no se pudo completar la redirección para usuario '{}'",
-                loginBean.getUserName(), e);
+                usuarioLog(), e);
         // Si la redirección ya salió, el usuario está en su destino: no se cierra nada.
         if (!FacesContext.getCurrentInstance().getResponseComplete()) {
             cerrarIngresoIncompleto(request);
@@ -426,7 +526,7 @@ public class LoginController implements Serializable {
                 sesion.removeAttribute("listaPermisos");
             }
         } catch (RuntimeException limpieza) {
-            log.error("No se pudo limpiar el ingreso incompleto de '{}'", loginBean.getUserName(), limpieza);
+            log.error("No se pudo limpiar el ingreso incompleto de '{}'", usuarioLog(), limpieza);
         }
     }
 

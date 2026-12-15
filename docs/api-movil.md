@@ -18,7 +18,7 @@ autoriza en el servidor** con los mismos `@RolesAllowed` de la web.
 | Vida máxima | 12 horas desde el inicio de sesión; después se exige iniciar sesión de nuevo |
 | Identidad | Por cada petición válida, TEC crea la identidad del usuario en Elytron (`ServerAuthenticationContext.authorize`) y ejecuta la petición con ella (`SecurityIdentity.runAs`): roles, principal y alcance son los mismos que en la web. No requiere cambios en `standalone.xml` |
 | Revocación | Logout; cambio o restablecimiento de clave (revoca todas las sesiones del usuario); usuario desactivado (se valida en cada petición); los roles se leen del realm en cada petición |
-| Intentos | Login limitado por IP (10/min) y por usuario (5/min); excedido → 429 |
+| Intentos | Solo cuentan los fallos, junto con los de la web: cada 5 del mismo usuario e IP, espera de 1, 5 y 15 minutos; topes por usuario (30) y por IP (100) cada 15 minutos. Excedido → 429 con `Retry-After` en segundos ([seguridad-login.md](seguridad-login.md)) |
 | Auditoría | `tec.procesos` con el formato de la web (`LOGIN \| …`, `LOGOUT \| …`): aparece en la bitácora como «Inició sesión» / «Cerró sesión». Nunca se registran tokens ni claves |
 | Sesión HTTP | La API no crea `HttpSession` ni cookies |
 

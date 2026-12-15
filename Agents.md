@@ -115,7 +115,7 @@ src/main/java/ec/com/antenasur/util/LoginFilter.java
 Flujo esperado:
 
 1. JSF envia credenciales desde `login.xhtml`.
-2. `LoginController.login()` inicializa auditoria y llama primero a `request.login(...)`.
+2. `LoginController.login()` valida el formato (`FormatoUsuario`), pide permiso a `ControlIntentosLogin`, inicializa auditoria y llama a `request.login(...)`.
 3. Elytron valida usuario/password contra `TribunalSecurityDomain`.
 4. Solo si Elytron autentica, la app carga contexto con `UsuarioService.cargarContextoUsuarioAutenticado(...)`.
 5. La sesion se prepara con usuario, roles, menu, timeout y auditoria de acceso.
@@ -127,6 +127,10 @@ Notas de seguridad:
 - No guardar passwords en texto plano.
 - No usar SHA-1 ni utilidades legacy para contrasenas.
 - No registrar passwords en logs, auditoria o mensajes.
+- Ver `docs/seguridad-login.md`. Web y API comparten `security/acceso/ControlIntentosLogin` (solo cuenta fallos, por usuario+IP). Todo intento admitido termina en `exito`, `fallo` o `anular`.
+- Eventos de ingreso solo con `RegistroSeguridad` (categoria `tec.seguridad`). Nunca escribir en el log el usuario tal como llega: usar `RegistroSeguridad.enmascarar`. Fail2ban lee ese formato.
+- `AccessAuditory` guarda la huella SHA-256 de la sesion (`AccessService`), no su identificador.
+- `/j_security_check` esta cerrado en `WEB-INF/undertow-handlers.conf`; no reabrirlo.
 - No cargar `PersonaDTO` separado en sesion salvo necesidad demostrada; `UsuarioDTO` ya contiene datos planos utiles.
 - Mantener `LoginBean.roles` porque varias vistas usan `loginBean.roles.contains(...)`.
 - Si se agrega cambio/recuperacion de clave, usar `PasswordService.hashBcrypt(...)`.

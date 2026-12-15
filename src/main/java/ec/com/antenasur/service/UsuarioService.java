@@ -35,6 +35,7 @@ import ec.com.antenasur.model.Rol;
 import ec.com.antenasur.model.RolUsuario;
 import ec.com.antenasur.model.Usuario;
 import ec.com.antenasur.exception.NegocioException;
+import ec.com.antenasur.security.acceso.FormatoUsuario;
 import ec.com.antenasur.security.qr.ConfiguracionQr;
 import ec.com.antenasur.service.tec.SesionMovilService;
 import ec.com.antenasur.util.Constantes;
@@ -603,6 +604,9 @@ public class UsuarioService extends AbstractService<Usuario, Integer, UsuarioFac
 		boolean usernameCambio = nombreAcceso != null && !nombreAcceso.isBlank()
 				&& !nombreAcceso.equals(actual.getUsername());
 		if (usernameCambio) {
+			if (!FormatoUsuario.valido(nombreAcceso)) {
+				throw new NegocioException(Constantes.getMensaje("form.usuarios.msg.username.formato"));
+			}
 			// usu_nombre es la identidad de acceso y tiene restriccion unica que
 			// incluye las cuentas dadas de baja: se comprueba antes de escribir para
 			// devolver un mensaje claro en lugar de un fallo de integridad.
@@ -915,6 +919,10 @@ public class UsuarioService extends AbstractService<Usuario, Integer, UsuarioFac
 				|| dto.getPersonaDocumento().isBlank() || dto.getPersonaNombres() == null
 				|| dto.getPersonaNombres().isBlank()) {
 			throw new NegocioException("Cédula, nombres y usuario son obligatorios.");
+		}
+		// La misma regla del ingreso: una cuenta fuera de ella no podría iniciar sesión.
+		if (!FormatoUsuario.valido(dto.getUsername().trim())) {
+			throw new NegocioException(Constantes.getMensaje("form.usuarios.msg.username.formato"));
 		}
 	}
 

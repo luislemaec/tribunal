@@ -38,7 +38,7 @@
                     <p:graphicImage name="images/ecuador-orange-logo.png" library="ecuador-layout"/>
                     <div class="col-12 md:col-12 lg:col-12">
                         <div class="input-wrapper">
-                            <p:inputText id="usuario" required="true" value="#{loginBean.userName}"
+                            <p:inputText id="usuario" required="true" maxlength="100" value="#{loginBean.userName}"
                                          validatorMessage="#{msg['msg.user.validator']}"
                                          requiredMessage="#{msg['msg.user.required']}"
                                          placeholder="#{msg['form.login.label.user']}"/>
@@ -46,7 +46,7 @@
                     </div>
                     <div class="col-12 md:col-12 lg:col-12 ui-fluid">
                         <div class="input-wrapper">                            
-                            <p:password id="password" required="true" value="#{loginBean.password}"
+                            <p:password id="password" required="true" maxlength="256" value="#{loginBean.password}"
                                         validatorMessage="#{msg['msg.password.validator']}"
                                         requiredMessage="#{msg['msg.password.required']}"
                                         toggleMask="true" styleClass=" w-full"
