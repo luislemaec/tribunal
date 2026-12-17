@@ -34,7 +34,7 @@
                     <h2 class="m-0 text-xl font-medium text-900">#{msg['consultaLugar.cerrada.titulo']}</h2>
                 </div>
                 <p class="mt-0 mb-3 text-700">#{msg['consultaLugar.cerrada.detalle']}</p>
-                <h:link outcome="/resultados" value="#{msg['consultaLugar.cerrada.resultados']}"/>
+                <h:outputLink value="https://resultados.conpociiech.org/">#{msg['consultaLugar.cerrada.resultados']}</h:outputLink>
             </h:panelGroup>
 
             <h:panelGroup layout="block" styleClass="surface-card border-round-lg tec-card" rendered="#{not lugarVotacion.cerrada and lugarVotacion.sinPublicar}">

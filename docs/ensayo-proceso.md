@@ -69,7 +69,7 @@ Cuenta: Administrador. Pantalla: **Cronograma**.
 
 - [ ] Proceso activo: **debe verse** «En preparación», con la lista «Para convocar el proceso».
 - [ ] Entre a Padrón. **Debe verse** que falta convocar y el botón de asignar deshabilitado.
-- [ ] Entre a Cierre del proceso (ADMIN, después de Acta Escrutinio). **Debe verse** «El cierre todavía no aplica».
+- [ ] Entre a Cerrar proceso (ADMIN, después de Acta Escrutinio). **Debe verse** «El cierre todavía no aplica».
 - [ ] En Cronograma, cree la fase de **actualización de miembros**, vigente hoy.
 - [ ] Cree la fase de **sufragio** de V a F.
 - [ ] Cree las fases de inscripción de iglesias y de asignación de usuarios, vigentes hoy.
@@ -169,7 +169,7 @@ Desde F:
 
 ## 9. Cierre del proceso
 
-Cuenta: Tribunal. Pantalla: **Cierre del proceso**.
+Cuenta: Tribunal. Pantalla: **Cerrar proceso**.
 
 - [ ] **Debe verse** «Siguiente paso: Mesas» y la mesa 3 pendiente.
 - [ ] Entre también como Administrador. **Debe** poder consultar, sin botones para justificar ni cerrar.
@@ -192,7 +192,7 @@ listas sumen lo mismo en total. Al validarla, **debe** impedir el cierre hasta q
 
 - [ ] En Cronograma, cree otro proceso de prueba y actívelo. **Debe** nacer «En preparación», sin listas, recintos ni
       autoridades.
-- [ ] En Cierre del proceso, consulte el que acaba de cerrar en «Procesos anteriores cerrados». **Debe** conservar listas,
+- [ ] En Cerrar proceso, consulte el que acaba de cerrar en «Procesos anteriores cerrados». **Debe** conservar listas,
       candidatos y votos.
 
 ## 11. Volver a los datos reales
