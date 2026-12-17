@@ -55,6 +55,12 @@ public class Lista extends EntidadAuditable implements Serializable {
     @Column(name = "lista_numero")
     private String numero;
 
+    /** Proceso electoral dueño de la lista. No cambia: cada proceso tiene sus propias listas. */
+    @Setter
+    @Getter
+    @Column(name = "proce_id")
+    private Integer procesoId;
+
     public Lista() {
     }
 

@@ -147,6 +147,7 @@ public class PadronService extends AbstractService<Padron, Integer, PadronFacade
         if (persona == null || iglesia == null) {
             return null;
         }
+        exigirNoDefinitivo(procesoElectoralFacade.getActivo());
         Iglesia existente = iglesiaFacade.getIglesiaPorNombreNombreComunidadYUbicacion(iglesia);
         Iglesia iglesiaResuelta = (existente != null) ? existente : iglesiaFacade.create(iglesia);
 
@@ -304,6 +305,12 @@ public class PadronService extends AbstractService<Padron, Integer, PadronFacade
         IglesiaPersona ip = (dto.getIglesiaPersona() != null && dto.getIglesiaPersona().getId() != null)
                 ? iglesiaPersonaFacade.find(dto.getIglesiaPersona().getId()) : null;
 
+        if (mesa != null && !mesa.esDelProceso(procesoId)) {
+            throw new ec.com.antenasur.exception.NegocioException(
+                    ec.com.antenasur.util.Constantes.getMensaje("mesas.mensaje.otroProceso"));
+        }
+
+        exigirNoDefinitivo(proceso);
         if (dto.getId() == null) {
             Padron nuevo = new Padron(mesa, proceso, ip);
             nuevo.setSufrago(dto.getSufrago() != null ? dto.getSufrago() : false);
@@ -329,7 +336,16 @@ public class PadronService extends AbstractService<Padron, Integer, PadronFacade
         if (p == null) {
             return null;
         }
+        exigirNoDefinitivo(p.getProceso());
         return PadronDTO.fromEntity(padronFacade.delete(p));
+    }
+
+    /** El padrón Definitivo no se modifica: primero hay que reabrirlo (EstadoPadronService). */
+    private static void exigirNoDefinitivo(ProcesoElectoral proceso) {
+        if (proceso != null && proceso.getEstadoPadron().isDefinitivo()) {
+            throw new ec.com.antenasur.exception.NegocioException(
+                    ec.com.antenasur.util.Constantes.getMensaje("gestionPadron.error.definitivo"));
+        }
     }
 
     private List<PadronDTO> mapearLista(List<Padron> padrones) {

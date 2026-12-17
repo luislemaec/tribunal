@@ -459,7 +459,7 @@ public class MesaController implements Serializable {
         listaMesas = esVistaRecintos() ? new ArrayList<>() : new ArrayList<>(mesaService.listarDTOsActivasConUbicacion());
     }
 
-    private void actualizarTotalesPorRecinto() {
+    void actualizarTotalesPorRecinto() {
         totalMesasPorRecinto = mesaService.contarActivasPorRecinto();
     }
 

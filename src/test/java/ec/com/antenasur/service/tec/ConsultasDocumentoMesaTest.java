@@ -69,7 +69,7 @@ class ConsultasDocumentoMesaTest {
             var mesas = new MesaFacade() {
                 @Override protected EntityManager getEntityManager() { return em; }
             };
-            mesas.listarActivasConUbicacion();
+            mesas.listarActivasConUbicacion(1);
             facade.cabeceras(1, List.of(4,5)); facade.documentos(1, List.of(4,5));
             facade.tiposActivos();
         }

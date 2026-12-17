@@ -70,6 +70,12 @@ public class Recinto extends EntidadAuditable implements Serializable {
     @Setter
     private EstadoTarea estadoTarea;
 
+    /** Proceso electoral dueño. No cambia: cada proceso tiene sus propios recintos y mesas. */
+    @Setter
+    @Getter
+    @Column(name = "proce_id")
+    private Integer procesoId;
+
     public Recinto() {
     }
 

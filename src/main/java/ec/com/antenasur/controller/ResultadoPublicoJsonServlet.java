@@ -13,6 +13,7 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.TimeZone;
 
+import ec.com.antenasur.dto.ProcesoElectoralDTO;
 import ec.com.antenasur.dto.ResultadoCategoriaPublicaDTO;
 import ec.com.antenasur.dto.ResultadoMesaPublicaDTO;
 import ec.com.antenasur.dto.ResultadoPublicoSnapshotDTO;
@@ -45,7 +46,20 @@ public class ResultadoPublicoJsonServlet extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        ResultadoPublicoSnapshotDTO snapshot = resultadosPublicosCacheService.obtenerSnapshot();
+        // ?proceso=ID: un proceso anterior cerrado. Sin el parámetro, el activo.
+        ResultadoPublicoSnapshotDTO snapshot = null;
+        try {
+            String proceso = request.getParameter("proceso");
+            snapshot = resultadosPublicosCacheService.obtenerSnapshot(
+                    proceso == null || proceso.isBlank() ? null : Integer.valueOf(proceso.trim()));
+        } catch (NumberFormatException e) {
+            // Identificador no numérico: igual que uno inexistente.
+        }
+        if (snapshot == null) {
+            aplicarHeadersCors(request, response);
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
         String datos = datosJson(snapshot);
         String etag = construirEtag(datos);
         int cacheSegundos = snapshot.isProcesoCerrado() ? CACHE_SECONDS_PROCESO_CERRADO : CACHE_SECONDS;
@@ -124,6 +138,7 @@ public class ResultadoPublicoJsonServlet extends HttpServlet {
         // Los resultados solo se publican desde el fin del sufragio (fase SUFRAGIO del cronograma).
         // Antes, el JSON no lleva votos ni mesas: la página muestra la cuenta regresiva.
         boolean publicado = snapshot.isPublicacionHabilitada(new Date());
+        agregarProcesos(json);
         json.append("\"publication\":{");
         json.append("\"available\":").append(publicado).append(',');
         json.append("\"votingStart\":\"").append(formatearFechaIso(snapshot.getInicioSufragio())).append("\",");
@@ -246,6 +261,19 @@ public class ResultadoPublicoJsonServlet extends HttpServlet {
                     .append("\",\"reason\":\"").append(escaparJson(mesa.getMotivo())).append("\"}");
         }
         json.append("]},");
+    }
+
+    /** {@code "processes"}: los que se pueden consultar; {@code "defaultProcessId"}: el que se muestra al entrar. */
+    private void agregarProcesos(StringBuilder json) {
+        json.append("\"processes\":[");
+        boolean primero = true;
+        for (ProcesoElectoralDTO proceso : resultadosPublicosCacheService.listarProcesosPublicos()) {
+            json.append(primero ? "" : ",").append("{\"id\":").append(proceso.getId())
+                    .append(",\"name\":\"").append(escaparJson(proceso.getNombre()))
+                    .append("\",\"active\":").append(Boolean.TRUE.equals(proceso.getActivo())).append('}');
+            primero = false;
+        }
+        json.append("],\"defaultProcessId\":").append(resultadosPublicosCacheService.procesoInicialId()).append(',');
     }
 
     private String toNumero(BigDecimal numero) {

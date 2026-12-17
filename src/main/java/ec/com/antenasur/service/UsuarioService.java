@@ -111,6 +111,8 @@ public class UsuarioService extends AbstractService<Usuario, Integer, UsuarioFac
 
 	private static final SecureRandom RECUPERACION_RANDOM = new SecureRandom();
 	private static final Duration VIGENCIA_RECUPERACION = Duration.ofMinutes(30);
+	/** Enlace que envía un administrador: la persona puede tardar en abrir su correo. */
+	private static final Duration VIGENCIA_ACCESO = Duration.ofHours(72);
 
 	@Inject
 	private UsuarioFacade usuarioFacade;
@@ -224,13 +226,8 @@ public class UsuarioService extends AbstractService<Usuario, Integer, UsuarioFac
 		}
 		usuario.setPersonsa(personaPersistida);
 		usuario.setEstado(true);
-		// Si el usuario no trae clave seteada, la inicializamos con la cédula
-		// hasheada en BCrypt. El usuario podrá cambiarla después.
 		if (usuario.getContrasenia() == null || usuario.getContrasenia().isEmpty()) {
-			String cedula = personaPersistida.getDocumento();
-			if (cedula != null && !cedula.isEmpty()) {
-				usuario.setContrasenia(passwordService.hashBcrypt(cedula));
-			}
+			usuario.setContrasenia(claveInutilizable());
 		}
 		Usuario usuarioPersistido = usuarioFacade.create(usuario);
 		if (usuarioPersistido == null) {
@@ -311,10 +308,8 @@ public class UsuarioService extends AbstractService<Usuario, Integer, UsuarioFac
 		nuevo.setIglesia(iglesia);
 		nuevo.setEstado(true);
 		nuevo.setPermanente(false);
-		// La clave inicial es el nombre de acceso, igual que en el restablecimiento:
-		// usu_nombre es el valor con el que Elytron autentica. Derivarla del documento
-		// impedia el primer ingreso cuando usu_nombre no coincidia con la cedula.
-		nuevo.setContrasenia(passwordService.hashBcrypt(nuevo.getUsername().trim()));
+		// Nadie conoce esta clave: la persona define la suya con el enlace de un solo uso.
+		nuevo.setContrasenia(claveInutilizable());
 		Usuario usuarioPersistido = usuarioFacade.create(nuevo);
 
 		RolUsuario relacion = new RolUsuario();
@@ -353,7 +348,51 @@ public class UsuarioService extends AbstractService<Usuario, Integer, UsuarioFac
 		if (usuario == null) {
 			return AccesoRetirado.NINGUNO;
 		}
-		RolUsuario relacion = buscarRelacionPorRol(usuario.getId(), rol.getId());
+		return retirarRol(usuario, buscarRelacionPorRol(usuario.getId(), rol.getId()), rol);
+	}
+
+	/**
+	 * Al cerrar el proceso electoral ninguna mesa se opera: todas las cuentas pierden el rol
+	 * SITEC-Presidente-mesa y las que no tienen otro rol activo quedan desactivadas. Devuelve cuántas
+	 * cuentas tenían el rol.
+	 */
+	@RolesAllowed("SITEC-Tribunal")
+	public int retirarRolPresidenteMesaATodos() {
+		Rol rol = rolFacade.buscaPorNombre(ConfiguracionQr.ROL);
+		if (rol == null || rol.getId() == null) {
+			return 0;
+		}
+		int cuentas = 0;
+		for (RolUsuario relacion : rolUsuarioFacade.listarActivasPorRol(rol.getId())) {
+			if (relacion.getUsuario() != null) {
+				retirarRol(relacion.getUsuario(), relacion, rol);
+				cuentas++;
+			}
+		}
+		return cuentas;
+	}
+
+	/**
+	 * Al reabrir el proceso, los Presidentes de sus juntas completadas recuperan el rol (y la cuenta, si
+	 * se desactivó al cerrar) para corregir sus actas. Conservan su contraseña. Devuelve cuántos.
+	 */
+	@RolesAllowed("SITEC-Tribunal")
+	public int restituirRolPresidenteMesa(List<Persona> presidentes) {
+		Rol rol = rolFacade.buscaPorNombre(ConfiguracionQr.ROL);
+		if (rol == null || presidentes == null) {
+			return 0;
+		}
+		int cuentas = 0;
+		for (Persona persona : presidentes) {
+			if (persona != null && persona.getDocumento() != null && !persona.getDocumento().isBlank()) {
+				asegurarPresidente(persona, rol, null);
+				cuentas++;
+			}
+		}
+		return cuentas;
+	}
+
+	private AccesoRetirado retirarRol(Usuario usuario, RolUsuario relacion, Rol rol) {
 		boolean teniaRol = relacion != null && Boolean.TRUE.equals(relacion.getEstado());
 		if (teniaRol) {
 			rolUsuarioFacade.delete(relacion);
@@ -375,8 +414,8 @@ public class UsuarioService extends AbstractService<Usuario, Integer, UsuarioFac
 
 	/**
 	 * Cuenta del Presidente de Mesa con su correo (obligatorio): lo valida, comprueba que no
-	 * pertenezca a otra cuenta y lo guarda. Indica si la cuenta se creó ahora (clave inicial =
-	 * cédula, cambio obligatorio) o si se reutilizó una existente.
+	 * pertenezca a otra cuenta y lo guarda. Indica si la cuenta se creó ahora (sin clave
+	 * utilizable hasta que use su enlace de acceso) o si se reutilizó una existente.
 	 */
 	@RolesAllowed({ "SITEC-Administrador", "SITEC-Tribunal", "SITEC-IglesiaAdmin", "SITEC-Presidente-mesa" })
 	@ec.com.antenasur.security.menu.AccesoPagina({"mjrv"})
@@ -420,7 +459,7 @@ public class UsuarioService extends AbstractService<Usuario, Integer, UsuarioFac
 			usuario.setCorreo(correo);
 			usuario.setEstado(true);
 			usuario.setPermanente(false);
-			usuario.setContrasenia(passwordService.hashBcrypt(persona.getDocumento()));
+			usuario.setContrasenia(claveInutilizable());
 			usuario = usuarioFacade.create(usuario);
 		} else {
 			reactivado = !Boolean.TRUE.equals(usuario.getEstado());
@@ -514,7 +553,7 @@ public class UsuarioService extends AbstractService<Usuario, Integer, UsuarioFac
 			usuario.setCorreo(correoNormalizado);
 			usuario.setEstado(true);
 			usuario.setPermanente(false);
-			usuario.setContrasenia(passwordService.hashBcrypt(persona.getDocumento().trim()));
+			usuario.setContrasenia(claveInutilizable());
 			usuario = usuarioFacade.create(usuario);
 		} else {
 			validarPersonaDeCuentaExistente(usuario, persona.getDocumento().trim());
@@ -542,7 +581,7 @@ public class UsuarioService extends AbstractService<Usuario, Integer, UsuarioFac
 
 	/**
 	 * Retira exclusivamente el rol indicado. La cuenta solo se da de baja si ya no
-	 * conserva ningun otro rol activo.
+	 * conserva ningun otro rol activo. Devuelve si la persona tenia el rol.
 	 */
 	@RolesAllowed({ "SITEC-Administrador", "SITEC-Tribunal", "SITEC-IglesiaAdmin", "SITEC-Presidente-mesa" })
 	@ec.com.antenasur.security.menu.AccesoPagina({"autoridades"})
@@ -556,7 +595,8 @@ public class UsuarioService extends AbstractService<Usuario, Integer, UsuarioFac
 			return false;
 		}
 		RolUsuario relacion = buscarRelacionPorRol(usuario.getId(), rol.getId());
-		if (relacion != null && Boolean.TRUE.equals(relacion.getEstado())) {
+		boolean teniaRol = relacion != null && Boolean.TRUE.equals(relacion.getEstado());
+		if (teniaRol) {
 			rolUsuarioFacade.delete(relacion);
 		}
 		boolean tieneOtroRolActivo = rolUsuarioFacade.findByUsuarioIdIncluyendoInactivos(usuario.getId()).stream()
@@ -566,7 +606,7 @@ public class UsuarioService extends AbstractService<Usuario, Integer, UsuarioFac
 			usuario.setEstado(false);
 			usuarioFacade.edit(usuario);
 		}
-		return true;
+		return teniaRol;
 	}
 
 	/**
@@ -949,38 +989,48 @@ public class UsuarioService extends AbstractService<Usuario, Integer, UsuarioFac
 	}
 
 	/**
-	 * Restablece la contraseña al propio nombre de usuario (la cédula, en la práctica).
-	 *
-	 * <p>La clave se deriva de {@code usu_nombre} y no del documento de la persona,
-	 * porque {@code usu_nombre} es el valor con el que Elytron autentica
-	 * ({@code SELECT usu_clave FROM tb_usuario WHERE usu_nombre = ?}). Derivarla del
-	 * documento hacía que, cuando ambos valores no coincidían, el ingreso
-	 * «usuario / usuario» fallara con credenciales inválidas.</p>
-	 *
-	 * <p>Se guarda el hash BCrypt en Modular Crypt Format, el mismo formato que espera
-	 * el {@code modular-crypt-mapper} del realm, y se deja {@code usu_permanente} en
-	 * falso para que el siguiente ingreso obligue a cambiar la contraseña.</p>
+	 * Enlace de un solo uso para que la persona defina su primera clave. Devuelve null si la cuenta
+	 * ya tiene una clave propia: en ese caso no se toca.
+	 */
+	@RolesAllowed({ "SITEC-Administrador", "SITEC-Tribunal", "SITEC-IglesiaAdmin", "SITEC-Presidente-mesa" })
+	@ec.com.antenasur.security.menu.AccesoPagina({ "usuarios", "asignacionUsuarios", "iglesias", "autoridades", "mjrv" })
+	public SolicitudRecuperacionClave emitirEnlaceInicial(Integer usuarioId) {
+		Usuario usuario = usuarioActivo(usuarioId);
+		return Boolean.TRUE.equals(usuario.getPermanente()) ? null : emitirEnlaceAcceso(usuario);
+	}
+
+	/**
+	 * Restablecimiento administrativo: emite un enlace nuevo, que anula el anterior. Quien ya tiene clave
+	 * propia la conserva hasta definir otra; si aún no la cambió (clave inicial), deja de servir ahora.
 	 */
 	@RolesAllowed({ "SITEC-Administrador", "SITEC-Tribunal", "SITEC-IglesiaAdmin", "SITEC-Presidente-mesa" })
 	@ec.com.antenasur.security.menu.AccesoPagina({ "usuarios" })
-	public UsuarioDTO restablecerContraseniaACedula(Integer usuarioId) {
-		if (usuarioId == null) {
-			throw new NegocioException("No fue posible determinar el usuario.");
-		}
-		Usuario usuario = usuarioFacade.find(usuarioId);
+	public SolicitudRecuperacionClave emitirEnlaceRestablecimiento(Integer usuarioId) {
+		return emitirEnlaceAcceso(usuarioActivo(usuarioId));
+	}
+
+	private Usuario usuarioActivo(Integer usuarioId) {
+		Usuario usuario = usuarioId != null ? usuarioFacade.find(usuarioId) : null;
 		if (usuario == null || !Boolean.TRUE.equals(usuario.getEstado())) {
-			throw new NegocioException("El usuario ya no está activo o no existe.");
+			throw new NegocioException(Constantes.getMensaje("form.usuarios.msg.no.disponible"));
 		}
-		if (usuario.getUsername() == null || usuario.getUsername().isBlank()) {
-			throw new NegocioException("El usuario no tiene un nombre de acceso válido para restablecer la contraseña.");
-		}
-		String nombreAcceso = usuario.getUsername().trim();
-		usuario.setContrasenia(passwordService.hashBcrypt(nombreAcceso));
+		return usuario;
+	}
+
+	private SolicitudRecuperacionClave emitirEnlaceAcceso(Usuario usuario) {
+		String token = generarTokenRecuperacion();
+		usuario.setLink(hashTokenRecuperacion(token));
+		usuario.setUsuarioFechaExpira(Timestamp.from(Instant.now().plus(VIGENCIA_ACCESO)));
 		usuario.setContraseniaTemp(null);
-		usuario.setPermanente(false);
-		usuario.setLink(null);
-		usuario.setUsuarioFechaExpira(null);
-		return UsuarioDTO.fromEntity(usuarioFacade.edit(usuario));
+		if (!Boolean.TRUE.equals(usuario.getPermanente())) {
+			usuario.setContrasenia(claveInutilizable());
+		}
+		return new SolicitudRecuperacionClave(usuarioFacade.edit(usuario), token);
+	}
+
+	/** Hash de un valor aleatorio que no se guarda ni se muestra: con él no se puede ingresar. */
+	private String claveInutilizable() {
+		return passwordService.hashBcrypt(generarTokenRecuperacion());
 	}
 
 	private String normalizarCorreoObligatorio(String correo) {

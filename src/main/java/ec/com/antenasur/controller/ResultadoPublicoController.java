@@ -8,6 +8,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
+import ec.com.antenasur.dto.ProcesoElectoralDTO;
 import ec.com.antenasur.dto.ResultadoCategoriaPublicaDTO;
 import ec.com.antenasur.dto.ResultadoMesaPublicaDTO;
 import ec.com.antenasur.dto.ResultadoPublicoSnapshotDTO;
@@ -31,8 +32,16 @@ public class ResultadoPublicoController implements Serializable {
     @Inject
     private ResultadosPublicosCacheService resultadosPublicosCacheService;
 
+    /** Proceso que se está consultando: el activo o uno anterior cerrado. */
     @Getter
     private ProcesoElectoral procesoActivo;
+
+    @Getter
+    private List<ProcesoElectoralDTO> procesos = new ArrayList<>();
+
+    @Getter
+    @Setter
+    private Integer procesoElegidoId;
 
     @Getter
     private List<ResultadoCategoriaPublicaDTO> resultados = new ArrayList<>();
@@ -51,6 +60,12 @@ public class ResultadoPublicoController implements Serializable {
     @Getter
     @Setter
     private String recintoFiltro;
+
+    @Getter
+    private BigDecimal porcentajeMesasCerradas = BigDecimal.ZERO;
+
+    @Getter
+    private int porcentajeMesasCerradasEntero;
 
     @Getter
     private long totalMesasProceso;
@@ -74,15 +89,38 @@ public class ResultadoPublicoController implements Serializable {
     @Getter
     private Date fechaCierre;
 
+    /** Terminó la votación (o el proceso está cerrado): se pueden mostrar los votos. */
+    @Getter
+    private boolean publicado;
+
+    @Getter
+    private Date finSufragio;
+
     @PostConstruct
     public void init() {
+        procesoElegidoId = resultadosPublicosCacheService.procesoInicialId();
+        actualizar();
+    }
+
+    /** Cambio de proceso en el selector: los filtros de zona son del anterior. */
+    public void seleccionarProceso() {
+        limpiarFiltrosMesas();
         actualizar();
     }
 
     public void actualizar() {
         try {
-            ResultadoPublicoSnapshotDTO snapshot = resultadosPublicosCacheService.obtenerSnapshot();
+            procesos = resultadosPublicosCacheService.listarProcesosPublicos();
+            ResultadoPublicoSnapshotDTO snapshot = resultadosPublicosCacheService.obtenerSnapshot(procesoElegidoId);
+            if (snapshot == null) {
+                // El elegido ya no se publica: se vuelve al activo.
+                snapshot = resultadosPublicosCacheService.obtenerSnapshot();
+            }
             procesoActivo = snapshot.getProcesoActivo();
+            procesoElegidoId = procesoActivo != null ? procesoActivo.getId() : null;
+            porcentajeMesasCerradas = snapshot.getPorcentajeMesasCerradas() != null
+                    ? snapshot.getPorcentajeMesasCerradas() : BigDecimal.ZERO;
+            porcentajeMesasCerradasEntero = snapshot.getPorcentajeMesasCerradasEntero();
             resultados = snapshot.getResultados();
             mesasCerradas = snapshot.getMesasCerradas();
             totalMesasProceso = snapshot.getTotalMesasProceso();
@@ -92,6 +130,18 @@ public class ResultadoPublicoController implements Serializable {
             ultimaActualizacion = snapshot.getUltimaActualizacion();
             procesoCerrado = snapshot.isProcesoCerrado();
             fechaCierre = snapshot.getFechaCierre();
+            finSufragio = snapshot.getFinSufragio();
+            // La misma regla del portal (resultados.json): sin votos ni mesas hasta que termine la votación.
+            publicado = snapshot.isPublicacionHabilitada(new Date());
+            if (!publicado) {
+                resultados = new ArrayList<>();
+                mesasCerradas = new ArrayList<>();
+                totalMesasCerradas = 0L;
+                totalVotosRegistrados = 0L;
+                resultadosChartModel = "{}";
+                porcentajeMesasCerradas = BigDecimal.ZERO;
+                porcentajeMesasCerradasEntero = 0;
+            }
         } catch (Exception e) {
             log.error("ERROR AL ACTUALIZAR RESULTADOS PUBLICOS", e);
         }
@@ -104,16 +154,6 @@ public class ResultadoPublicoController implements Serializable {
     public long getTotalMesasPendientes() {
         long pendientes = totalMesasProceso - totalMesasCerradas;
         return Math.max(pendientes, 0L);
-    }
-
-    public BigDecimal getPorcentajeMesasCerradas() {
-        ResultadoPublicoSnapshotDTO snapshot = resultadosPublicosCacheService.obtenerSnapshot();
-        return snapshot.getPorcentajeMesasCerradas() != null ? snapshot.getPorcentajeMesasCerradas() : BigDecimal.ZERO;
-    }
-
-    public int getPorcentajeMesasCerradasEntero() {
-        ResultadoPublicoSnapshotDTO snapshot = resultadosPublicosCacheService.obtenerSnapshot();
-        return snapshot.getPorcentajeMesasCerradasEntero();
     }
 
     public void limpiarFiltrosMesas() {

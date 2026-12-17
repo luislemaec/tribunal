@@ -82,10 +82,13 @@
                                          maxlength="255" placeholder="#{msg['form.usuarios.filter.placeholder.iglesia']}"/>
                         </div>
 
-                        <div class="field col-12 md:col-6 lg:col-8 mb-2 flex align-items-center">
+                        <div class="field col-12 md:col-6 lg:col-8 mb-2 flex flex-wrap align-items-center column-gap-4 row-gap-2">
                             <p:selectBooleanCheckbox id="soloDadosBaja"
                                                      value="#{usuarioControlador.filtroUsuarios.soloDadosBaja}"
                                                      itemLabel="#{msg['form.usuarios.filter.dados.baja']}"/>
+                            <p:selectBooleanCheckbox id="soloCorreoPorVerificar"
+                                                     value="#{usuarioControlador.filtroUsuarios.soloCorreoPorVerificar}"
+                                                     itemLabel="#{msg['form.usuarios.filter.correo.verificar']}"/>
                         </div>
 
                         <!-- Grupo único de acciones del formulario, dentro de la misma
@@ -136,6 +139,10 @@
                             <div class="flex flex-column line-height-3">
                                 <span class="tec-mono font-semibold">#{rolUs.usuario.username}</span>
                                 <small class="text-500">#{rolUs.usuario.correo}</small>
+                                <h:panelGroup rendered="#{rolUs.usuario.correoEsCedula}" layout="block"
+                                              styleClass="tec-text-warn text-sm">
+                                    <i class="pi pi-exclamation-triangle mr-1" aria-hidden="true"></i>#{msg['form.usuarios.correo.esCedula']}
+                                </h:panelGroup>
                             </div>
                         </div>
                     </p:column>
@@ -208,7 +215,7 @@
                                              styleClass="rounded-button ui-button-flat ui-button-warning"
                                              ariaLabel="#{msg['form.usuarios.btn.reset.password']}"
                                              rendered="#{rolUs.usuario.estado}"
-                                             action="#{usuarioControlador.restablecerContraseniaACedula(rolUs.usuario)}"
+                                             action="#{usuarioControlador.enviarEnlaceAcceso(rolUs.usuario)}"
                                              process="@this" update=":frmUsuarios:tblUsuarios">
                                 <p:confirm header="#{msg['form.usuarios.confirm.reset.password.header']}"
                                            message="#{msg['form.usuarios.confirm.reset.password.message']}"
@@ -466,6 +473,25 @@
                                          update="outPnlReactivarUsuario tblUsuarios"
                                          oncomplete="if (!args.validationFailed) PF('dlgReactivarUsuario').hide()"/>
                     </div>
+                </f:facet>
+            </p:dialog>
+
+            <p:dialog styleClass="tec-dialog tec-dialog--md" header="#{msg['form.usuarios.enlace.titulo']}"
+                      widgetVar="dlgEnlaceAcceso" modal="true" resizable="false">
+                <p:ajax event="close" listener="#{usuarioControlador.descartarEnlace}" process="@this"
+                        update="pnlEnlaceAcceso"/>
+                <p:outputPanel id="pnlEnlaceAcceso">
+                    <p:staticMessage severity="warn" styleClass="w-full mb-3"
+                                     summary="#{msg['form.usuarios.enlace.aviso']}"
+                                     detail="#{msg['form.usuarios.enlace.detalle']}"/>
+                    <p:outputLabel for="enlaceAcceso" value="#{msg['form.usuarios.enlace.para']} #{usuarioControlador.enlaceManualUsuario}"/>
+                    <p:inputText id="enlaceAcceso" value="#{usuarioControlador.enlaceManual}" readonly="true"
+                                 styleClass="w-full" onclick="this.select()"/>
+                </p:outputPanel>
+                <f:facet name="footer">
+                    <p:commandButton type="button" value="#{msg['form.usuarios.enlace.copiar']}" icon="pi pi-copy"
+                                     styleClass="tec-btn"
+                                     onclick="navigator.clipboard.writeText(document.getElementById('frmUsuarios:enlaceAcceso').value)"/>
                 </f:facet>
             </p:dialog>
 

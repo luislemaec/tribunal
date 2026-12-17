@@ -5,6 +5,8 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+
+import org.primefaces.PrimeFaces;
 import java.util.Map;
 
 import jakarta.annotation.PostConstruct;
@@ -31,7 +33,6 @@ import ec.com.antenasur.service.RolUsuarioService;
 import ec.com.antenasur.service.UsuarioService;
 import ec.com.antenasur.util.Constantes;
 import ec.com.antenasur.util.JsfUtil;
-import ec.com.antenasur.util.SendEmail;
 import lombok.Getter;
 import lombok.Setter;
 import org.primefaces.model.FilterMeta;
@@ -45,6 +46,9 @@ import org.primefaces.model.SortMeta;
 public class UsuarioControlador implements Serializable {
 
     private static final long serialVersionUID = 1L;
+
+    @Inject
+    private NotificadorAcceso notificadorAcceso;
 
     @Inject
     @Setter
@@ -107,7 +111,10 @@ public class UsuarioControlador implements Serializable {
 
     @Setter
     @Getter
-    private String textHtml;
+    private String enlaceManual;
+
+    @Getter
+    private String enlaceManualUsuario;
 
     @Setter
     @Getter
@@ -219,20 +226,46 @@ public class UsuarioControlador implements Serializable {
         }
     }
 
-    /** Restablece administrativamente la clave a la cédula y fuerza su cambio posterior. */
-    public void restablecerContraseniaACedula(UsuarioDTO usuario) {
+    /** Envía un enlace de un solo uso para definir la clave; si el correo no sale, lo muestra para entregarlo. */
+    public void enviarEnlaceAcceso(UsuarioDTO usuario) {
         if (usuario == null || usuario.getId() == null) {
             JsfUtil.addWarningMessage("No fue posible determinar el usuario.");
             return;
         }
         try {
-            UsuarioDTO restablecido = usuarioService.restablecerContraseniaACedula(usuario.getId());
-            JsfUtil.addSuccessMessageFromBundle("form.usuarios.msg.reset.exito", restablecido.getUsername());
+            informarEnvio(usuario, notificadorAcceso.restablecer(usuario.getId(), usuario.getUsername(),
+                    usuario.getCorreo(), usuario.getPersonaNombres()));
         } catch (ec.com.antenasur.exception.NegocioException e) {
             JsfUtil.addErrorMessage(e.getMessage());
         } catch (Exception e) {
-            JsfUtil.addErrorMessage("No fue posible restablecer la contraseña del usuario.");
+            JsfUtil.addErrorMessageFromBundle("form.usuarios.msg.enlace.error");
         }
+    }
+
+    private void informarEnvio(UsuarioDTO usuario, NotificadorAcceso.Resultado resultado) {
+        if (resultado.enviado()) {
+            JsfUtil.addSuccessMessageFromBundle("acceso.correo.enviado", usuario.getCorreo());
+        } else if (resultado.enlace() == null) {
+            JsfUtil.addWarningMessageFromBundle("form.usuarios.msg.correo.no.enviado");
+        } else {
+            enlaceManual = resultado.enlace();
+            enlaceManualUsuario = usuario.getUsername();
+            PrimeFaces.current().ajax().update("frmUsuarios:pnlEnlaceAcceso");
+            PrimeFaces.current().executeScript("PF('dlgEnlaceAcceso').show()");
+        }
+        boolean sinCorreo = usuario.getCorreo() == null || usuario.getCorreo().isBlank();
+        try {
+            procesoBean.registraActividad(resultado.enviado()
+                    ? "ENVIA CORREO REGISTRO USUARIO: " + usuario.getUsername()
+                    : "NOTIFICACIÓN DE REGISTRO NO ENVIADA: " + (sinCorreo ? "usuario sin correo " : "fallo del correo ")
+                            + usuario.getUsername());
+        } catch (Exception ignored) { /* la bitácora no interrumpe el envío */ }
+    }
+
+    /** El enlace da acceso a la cuenta: no se conserva al cerrar el diálogo. */
+    public void descartarEnlace() {
+        enlaceManual = null;
+        enlaceManualUsuario = null;
     }
 
     /** Prepara la reactivación sin habilitar la cuenta todavía. */
@@ -306,14 +339,7 @@ public class UsuarioControlador implements Serializable {
                         ? "Usuario reactivado correctamente."
                         : "Usuario registrado correctamente.");
                 advertirSiNombreAccesoNoEsLaCedula(creado);
-                if (!reactivado) {
-                    try {
-                        enviarCorreoCreacionUser();
-                    } catch (Exception mailEx) {
-                        mailEx.printStackTrace();
-                        JsfUtil.addWarningMessage("Usuario creado correctamente; el correo de bienvenida no pudo enviarse.");
-                    }
-                }
+                enviarCorreoCreacionUser();
                 cargarCatalogos();
                 esUsuarioNuevo = false;
             } else {
@@ -326,6 +352,9 @@ public class UsuarioControlador implements Serializable {
                 cargarCatalogos();
                 JsfUtil.addInfoMessage(actualizado.getUsername() + ", ACTUALIZADO");
                 advertirSiNombreAccesoNoEsLaCedula(actualizado);
+                if (actualizado.isCorreoEsCedula()) {
+                    JsfUtil.addWarningMessageFromBundle("acceso.correo.esCedula", actualizado.getCorreo());
+                }
             }
         } catch (ec.com.antenasur.exception.NegocioException e) {
             JsfUtil.addErrorMessage(e.getMessage());
@@ -362,8 +391,8 @@ public class UsuarioControlador implements Serializable {
 
     /**
      * Aviso no bloqueante: el nombre de acceso guardado no es el documento de la persona.
-     * El guardado ya se realizó; solo se advierte de la consecuencia práctica, porque el
-     * restablecimiento deja como contraseña el nombre de acceso y no la cédula.
+     * El guardado ya se realizó; solo se advierte que se ingresa con el
+     * nombre de acceso y no con la cédula.
      */
     private void advertirSiNombreAccesoNoEsLaCedula(UsuarioDTO guardado) {
         if (guardado != null && Boolean.TRUE.equals(guardado.getUsuarioDistintoCedula())) {
@@ -463,47 +492,15 @@ public class UsuarioControlador implements Serializable {
         }
     }
 
-    /**
-     * Best-effort: nunca debe propagar excepciones al caller. Si el envío del
-     * correo falla por cualquier razón (SMTP caído, certificado inválido,
-     * destinatario inválido, NPE, etc.), el usuario ya quedó registrado en BD
-     * y el flujo debe continuar sin error.
-     */
-    public void enviarCorreoCreacionUser() {
+    /** Nunca propaga: si el correo falla, el usuario ya quedó registrado y se muestra el enlace. */
+    private void enviarCorreoCreacionUser() {
         try {
-            if (usuarioSeleccionado == null) {
-                return;
-            }
-            String destino = usuarioSeleccionado.getCorreo();
-            if (destino == null || destino.trim().isEmpty()) {
-                JsfUtil.addWarningMessage("El usuario fue creado, pero no tiene correo: no se envió notificación.");
-                try {
-                    procesoBean.registraActividad("NOTIFICACIÓN DE REGISTRO NO ENVIADA: usuario sin correo "
-                            + usuarioSeleccionado.getUsername());
-                } catch (Exception ignored) { /* nunca interrumpir */ }
-                return;
-            }
-            textHtml = "<p><strong>Estimado/a " + usuarioSeleccionado.getPersonaNombres() + "</strong></p>"
-                    + "<p>Se ha creado el usuario en el TEC, puede iniciar su sesi&oacute;n con su usuario </p>"
-                    + "<p>Datos de acceso:&nbsp;</p>" + "<p><strong>Usuario:</strong> "
-                    + usuarioSeleccionado.getUsername() + "</p>" + "<p><strong>Contrase&ntilde;a:</strong> "
-                    + usuarioSeleccionado.getPersonaDocumento() + "</p>"
-                    + Constantes.FIRMA_CORREO;
-            List<String> emailsDestino = new ArrayList<>();
-            emailsDestino.add(destino);
-            try {
-                SendEmail.correoAdjunto(emailsDestino, "Creación de usuarios", textHtml, Constantes.getPathLogo());
-                try {
-                    procesoBean.registraActividad("ENVIA CORREO REGISTRO USUARIO: " + usuarioSeleccionado.getUsername());
-                } catch (Exception ignored) { /* nunca interrumpir */ }
-            } catch (Exception e) {
-                e.printStackTrace();
-                JsfUtil.addWarningMessage("Usuario creado, pero hubo un problema al enviar el correo de bienvenida.");
-            }
-        } catch (Throwable t) {
-            // Captura final defensiva: un fallo de mailing JAMÃS debe romper
-            // el flujo de creación del usuario.
-            t.printStackTrace();
+            informarEnvio(usuarioSeleccionado, notificadorAcceso.notificar(usuarioSeleccionado.getId(),
+                    usuarioSeleccionado.getUsername(), usuarioSeleccionado.getCorreo(),
+                    usuarioSeleccionado.getPersonaNombres(), "Creación de usuarios",
+                    "<p>Su usuario del Sistema del Tribunal Electoral (TEC) est&aacute; habilitado.</p>"));
+        } catch (Exception e) {
+            JsfUtil.addWarningMessageFromBundle("form.usuarios.msg.correo.no.enviado");
         }
     }
 }

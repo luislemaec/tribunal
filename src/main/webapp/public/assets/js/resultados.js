@@ -7,6 +7,8 @@
 
     const state = {
         data: null,
+        // Proceso elegido; null = el que indique el servidor (defaultProcessId).
+        procesoId: null,
         filters: {canton: "", parroquia: "", recinto: ""},
         tableSearch: "",
         currentPage: 1,
@@ -52,6 +54,8 @@
     /* ---------- Eventos ---------- */
     // El botón revalida con el servidor (ETag): si nada cambió, la respuesta es un 304 sin cuerpo.
     $("refreshButton").addEventListener("click", () => loadResults(true));
+    $("processSelect").addEventListener("change", event => elegirProceso(Number(event.target.value)));
+    $("previousResultsButton").addEventListener("click", event => elegirProceso(Number(event.currentTarget.dataset.id)));
     $("clearFiltersButton").addEventListener("click", () => {
         state.filters = {canton: "", parroquia: "", recinto: ""};
         state.tableSearch = "";
@@ -103,15 +107,21 @@
         }
         setLoading(true);
         try {
-            const response = await fetch(buildResultsUrl(), {cache: revalidar === true ? "no-cache" : "default"});
-            if (!response.ok) {
-                throw new Error("HTTP " + response.status);
+            let response = await pedirResultados(revalidar);
+            let datos = await response.json();
+            // Al entrar se muestra el proceso que indica el servidor: el último cerrado mientras el
+            // activo no tenga fecha de votación.
+            const actual = datos.process ? datos.process.id : null;
+            if (state.procesoId === null && datos.defaultProcessId && datos.defaultProcessId !== actual) {
+                state.procesoId = datos.defaultProcessId;
+                response = await pedirResultados(revalidar);
+                datos = await response.json();
             }
             const fechaServidor = Date.parse(response.headers.get("Date") || "");
             if (!Number.isNaN(fechaServidor)) {
                 state.offsetMs = fechaServidor - Date.now();
             }
-            state.data = await response.json();
+            state.data = datos;
             state.nextRefreshAt = procesoCerrado() ? null : Date.now() + REFRESH_MS;
             renderAll();
         } catch (error) {
@@ -125,9 +135,53 @@
         }
     }
 
+    async function pedirResultados(revalidar) {
+        const response = await fetch(buildResultsUrl(), {cache: revalidar === true ? "no-cache" : "default"});
+        if (!response.ok) {
+            throw new Error("HTTP " + response.status);
+        }
+        return response;
+    }
+
     function buildResultsUrl() {
-        const configuredUrl = readConfiguredResultsUrl();
-        return configuredUrl || new URL("resultados.json", window.location.href).toString();
+        const url = new URL(readConfiguredResultsUrl() || "resultados.json", window.location.href);
+        if (state.procesoId !== null) {
+            url.searchParams.set("proceso", state.procesoId);
+        }
+        return url.toString();
+    }
+
+    /** Cambia de proceso; la zona, la búsqueda y la página eran del anterior. */
+    async function elegirProceso(id) {
+        if (!id || state.loading) {
+            return;
+        }
+        const anterior = state.procesoId;
+        state.procesoId = id;
+        await loadResults(true);
+        if (!state.data || !state.data.process || state.data.process.id !== id) {
+            // No se pudo cargar: se conserva lo que ya estaba en pantalla.
+            state.procesoId = anterior;
+            renderProcesos();
+        }
+    }
+
+    /** Selector de procesos (con más de uno) y acceso al último cerrado desde la cuenta regresiva. */
+    function renderProcesos() {
+        const procesos = (state.data && state.data.processes) || [];
+        const actual = state.data && state.data.process ? state.data.process.id : null;
+        const select = $("processSelect");
+        select.innerHTML = "";
+        procesos.forEach(item => select.appendChild(new Option(item.name, item.id)));
+        select.value = String(actual);
+        $("processPicker").classList.toggle("hidden", procesos.length < 2);
+        const cerrado = procesos.find(item => !item.active && item.id !== actual);
+        const boton = $("previousResultsButton");
+        boton.classList.toggle("hidden", !cerrado);
+        if (cerrado) {
+            boton.dataset.id = cerrado.id;
+            boton.textContent = "Ver resultados de " + cerrado.name;
+        }
     }
 
     function readConfiguredResultsUrl() {
@@ -298,8 +352,18 @@
     function renderAll() {
         const data = state.data;
         const summary = data.summary || {};
+        const procesoId = data.process ? data.process.id : null;
+        if (procesoId !== state.procesoMostrado) {
+            state.procesoMostrado = procesoId;
+            state.filters = {canton: "", parroquia: "", recinto: ""};
+            state.tableSearch = "";
+            state.currentPage = 1;
+            $("tableSearch").value = "";
+        }
+        renderProcesos();
         $("processName").textContent = data.hasActiveProcess ? data.process.name : "Sin proceso activo";
         $("updatedAt").textContent = formatDate(data.generatedAt);
+        renderFinalNotice();
         const disponible = publicacionDisponible();
         $("countdownSection").classList.toggle("hidden", disponible || !data.hasActiveProcess);
         $("resultsContent").classList.toggle("hidden", !disponible);
@@ -311,7 +375,6 @@
         } else {
             setStatus(true, procesoCerrado() ? "Resultados finales" : "Publicado");
         }
-        renderFinalNotice();
         renderFinalResults();
         $("totalMesas").textContent = formatNumber(summary.totalMesas);
         $("mesasCerradas").textContent = formatNumber(summary.mesasCerradas);
@@ -569,6 +632,7 @@
         state.loading = loading;
         $("loaderDot").classList.toggle("loading", loading);
         $("refreshButton").disabled = loading;
+        $("processSelect").disabled = loading;
         if (loading) {
             $("refreshMeta").textContent = "Actualizando…";
         } else {

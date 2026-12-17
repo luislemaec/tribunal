@@ -340,6 +340,16 @@
                                 <include>**/service/tec/PublicacionResultadosTest.java</include>
                                 <include>**/service/tec/DocumentosProcesoCerradoTest.java</include>
                                 <include>**/service/tec/ActaCierreFirmadaTest.java</include>
+                                <!-- Listas propias de cada proceso y copia fija de resultados -->
+                                <include>**/service/tec/ListasPorProcesoTest.java</include>
+                                <include>**/service/tec/RecintosPorProcesoTest.java</include>
+                                <include>**/service/tec/TribunalPorProcesoTest.java</include>
+                                <include>**/service/tec/EstadoPadronTest.java</include>
+                                <include>**/service/tec/EstadoProcesoTest.java</include>
+                                <include>**/service/tec/PasoCierreTest.java</include>
+                                <include>**/service/RetiroPresidenteMesaTest.java</include>
+                                <include>**/controller/ResultadoPublicoControllerTest.java</include>
+                                <include>**/controller/NotificadorAccesoTest.java</include>
                                 <include>**/controller/CronogramaSelectorTest.java</include>
                                 <!-- Catálogo de bitácora: firmas excluyentes (incluye las acciones del cierre) -->
                                 <include>**/audit/CatalogoActividadesTest.java</include>

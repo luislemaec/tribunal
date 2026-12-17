@@ -48,6 +48,9 @@ public class DashboardResumenService {
     private CronogramaService cronogramaService;
 
     @Inject
+    private TribunalService tribunalService;
+
+    @Inject
     private MiembroJRVService miembroJRVService;
 
     @Inject
@@ -82,7 +85,7 @@ public class DashboardResumenService {
         cargarElectores(resumen, activo.getId());
         cargarEscrutinio(resumen, activo.getId());
         cargarJuntas(resumen, activo.getId(), mesas);
-        cargarAlertas(resumen);
+        cargarAlertas(resumen, activo.isProcesoCerrado() ? 0L : tribunalService.contarCargosPendientes(activo.getId()));
         return resumen;
     }
 
@@ -145,10 +148,11 @@ public class DashboardResumenService {
      * Pendientes operativos derivados de los indicadores ya cargados: no añade
      * consultas ni interpreta estados que el modelo no registre.
      */
-    private void cargarAlertas(ResumenDashboardDTO resumen) {
+    private void cargarAlertas(ResumenDashboardDTO resumen, long cargosTribunalPendientes) {
         List<ResumenDashboardDTO.AlertaDashboard> alertas = new ArrayList<>();
+        agregarSiHay(alertas, cargosTribunalPendientes, "dashboard.alerta.sinAutoridades", "danger", "autoridades");
         if (resumen.getTotalMesas() == 0) {
-            alertas.add(alerta("dashboard.alerta.sinMesas", 0, "danger", "mesas"));
+            alertas.add(alerta("dashboard.alerta.sinMesas", 0, "danger", "padron"));
         }
         if (resumen.getTotalElectores() == 0 && resumen.getTotalMesas() > 0) {
             alertas.add(alerta("dashboard.alerta.sinPadron", 0, "danger", "padron"));

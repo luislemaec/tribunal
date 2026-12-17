@@ -133,6 +133,13 @@ public class RolUsuarioFacade extends AbstractFacade<RolUsuario, Integer> {
 		return null;
 	}
 
+	/** Relaciones activas con el rol, de cuentas activas o no. */
+	public List<RolUsuario> listarActivasPorRol(Integer rolId) {
+		return getEntityManager().createQuery("SELECT ru FROM RolUsuario ru JOIN FETCH ru.usuario u"
+				+ " WHERE ru.rol.id = :rol AND ru.estado = TRUE", RolUsuario.class)
+				.setParameter("rol", rolId).getResultList();
+	}
+
 	public List<RolUsuario> findByRoleName(String roleName) {
 		try {
 			String sql = "select ru from RolUsuario ru " + "INNER JOIN FETCH ru.usuario u "
@@ -285,7 +292,16 @@ public class RolUsuarioFacade extends AbstractFacade<RolUsuario, Integer> {
 				"nombres");
 		agregarFiltroTexto(condiciones, "i.nombre", valorFiltro(filtro != null ? filtro.getIglesiaNombre() : null),
 				"iglesia");
+		if (filtro != null && Boolean.TRUE.equals(filtro.getSoloCorreoPorVerificar())) {
+			condiciones.add("(" + correoEsCedula("u.username") + " OR " + correoEsCedula("p.documento") + ")");
+		}
 		return " WHERE " + String.join(" AND ", condiciones);
+	}
+
+	/** La misma regla de UsuarioDTO.correoEsCedula, para filtrar en BD: 10 caracteres sin letras antes de la @. */
+	private String correoEsCedula(String campo) {
+		return "(LENGTH(TRIM(" + campo + ")) = 10 AND LOWER(" + campo + ") = UPPER(" + campo + ")"
+				+ " AND LOCATE(CONCAT(TRIM(" + campo + "), '@'), TRIM(u.correo)) = 1)";
 	}
 
 	private void agregarFiltroTexto(List<String> condiciones, String campo, String valor, String parametro) {

@@ -3,7 +3,8 @@
      Privacidad: solo cédula exacta, proceso activo, nombre enmascarado y sin iglesia.
      Personas y no robots: desafío anti-robot ALTCHA verificado en el servidor (tec-consulta-lugar.js),
      campo trampa y tiempo mínimo. Límites y caché: ConsultaLugarVotacionService.
-     Terminado el sufragio (o cerrado el proceso) solo muestra el aviso: sin formulario ni desafío. -->
+     Con el padrón En elaboración, terminado el sufragio o cerrado el proceso solo muestra el aviso:
+     sin formulario ni desafío. -->
 <ui:composition xmlns="http://www.w3.org/1999/xhtml"
                 xmlns:h="jakarta.faces.html"
                 xmlns:f="jakarta.faces.core"
@@ -23,7 +24,7 @@
         <ui:include src="/WEB-INF/pageHeader.xhtml">
             <ui:param name="icono" value="pi-map-marker"/>
             <ui:param name="titulo" value="#{msg['consultaLugar.titulo']}"/>
-            <ui:param name="descripcion" value="#{lugarVotacion.cerrada ? '' : msg['consultaLugar.subtitulo']}"/>
+            <ui:param name="descripcion" value="#{not lugarVotacion.disponible ? '' : msg['consultaLugar.subtitulo']}"/>
         </ui:include>
 
         <h:form id="frmLugar">
@@ -36,7 +37,15 @@
                 <h:link outcome="/resultados" value="#{msg['consultaLugar.cerrada.resultados']}"/>
             </h:panelGroup>
 
-            <ui:fragment rendered="#{not lugarVotacion.cerrada}">
+            <h:panelGroup layout="block" styleClass="surface-card border-round-lg tec-card" rendered="#{not lugarVotacion.cerrada and lugarVotacion.sinPublicar}">
+                <div class="flex align-items-center gap-2 mb-2">
+                    <i class="pi pi-clock text-primary text-xl" aria-hidden="true"/>
+                    <h2 class="m-0 text-xl font-medium text-900">#{msg['consultaLugar.sinPublicar.titulo']}</h2>
+                </div>
+                <p class="m-0 text-700">#{msg['consultaLugar.sinPublicar.detalle']}</p>
+            </h:panelGroup>
+
+            <ui:fragment rendered="#{lugarVotacion.disponible}">
             <!-- Desafío anti-robot nuevo en cada respuesta; el navegador lo resuelve en segundo plano. -->
             <span id="desafioDatos" hidden="hidden"
                   data-challenge="#{lugarVotacion.desafio.challenge}"
@@ -91,6 +100,10 @@
                     <i class="pi pi-map-marker text-primary text-xl" aria-hidden="true"/>
                     <h2 class="m-0 text-xl font-medium text-900">#{msg['consultaLugar.resultado.titulo']}</h2>
                 </div>
+                <h:panelGroup layout="block" styleClass="callout callout--warning mb-3" rendered="#{lugarVotacion.preliminar}">
+                    <i class="pi pi-info-circle" aria-hidden="true"/>
+                    <span>#{msg['consultaLugar.preliminar']}</span>
+                </h:panelGroup>
                 <div class="grid">
                     <div class="col-12 md:col-6">
                         <div class="tec-meta">#{msg['consultaLugar.resultado.elector']}</div>

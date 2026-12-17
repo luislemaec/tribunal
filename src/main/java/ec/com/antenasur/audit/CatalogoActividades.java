@@ -306,6 +306,11 @@ public final class CatalogoActividades {
 				firma("asigna_padron |", "resultado: exitoso")));
 		r.add(regla("Retiró electores del padrón", PADRON, EXITOSO, DETALLE_ESTRUCTURADO,
 				firma("retira_padron |", "resultado: exitoso")));
+		r.add(regla("Cambió el estado del padrón", PADRON, EXITOSO, DETALLE_ESTRUCTURADO,
+				firma("cambia_estado_padron |", "resultado: exitoso")));
+		// Recintos y mesas (CopiaRecintosService): una entrada por copia, no una por registro.
+		r.add(regla("Copió recintos y mesas de otro proceso", RECINTOS, EXITOSO, DETALLE_ESTRUCTURADO,
+				firma("copia_recintos_mesas |", "resultado: exitoso")));
 		// Consulta pública de lugar de votación: solo se registra el bloqueo por exceso de consultas.
 		r.add(regla("Consulta pública de lugar de votación bloqueada", SEGURIDAD, FALLIDO, DETALLE_ESTRUCTURADO,
 				firma("consulta_lugar_votacion |", "resultado: fallido")));
@@ -351,6 +356,10 @@ public final class CatalogoActividades {
 				firma("cierre_proceso |", "resultado: exitoso")));
 		r.add(regla("Reabrió el proceso electoral", PROCESO_ELECTORAL, EXITOSO, DETALLE_ESTRUCTURADO,
 				firma("reapertura_proceso |", "resultado: exitoso")));
+		r.add(regla("Convocó el proceso electoral", PROCESO_ELECTORAL, EXITOSO, DETALLE_ESTRUCTURADO,
+				firma("convoca_proceso |", "resultado: exitoso")));
+		r.add(regla("Devolvió el proceso electoral a preparación", PROCESO_ELECTORAL, EXITOSO, DETALLE_ESTRUCTURADO,
+				firma("deshace_convocatoria |", "resultado: exitoso")));
 		r.add(regla("Generó las actas del cierre del proceso", PROCESO_ELECTORAL, EXITOSO, DETALLE_ESTRUCTURADO,
 				firma("genera_actas_cierre |", "resultado: exitoso")));
 		r.add(regla("Cargó un acta firmada del cierre del proceso", PROCESO_ELECTORAL, EXITOSO, DETALLE_ESTRUCTURADO,

@@ -23,7 +23,9 @@ import ec.com.antenasur.dto.FilaPadronDTO;
 import ec.com.antenasur.dto.MesaPadronDTO;
 import ec.com.antenasur.dto.OpcionPadronDTO;
 import ec.com.antenasur.dto.ProcesoElectoralDTO;
+import ec.com.antenasur.enums.EstadoPadron;
 import ec.com.antenasur.exception.NegocioException;
+import ec.com.antenasur.service.tec.EstadoPadronService;
 import ec.com.antenasur.service.tec.GestionPadronService;
 import ec.com.antenasur.service.tec.ProcesoElectoralService;
 import ec.com.antenasur.util.Constantes;
@@ -42,6 +44,8 @@ public class GestionPadronController implements Serializable {
     private GestionPadronService service;
     @Inject
     private ProcesoElectoralService procesoService;
+    @Inject
+    private EstadoPadronService estadoPadronService;
     @Getter
     private FiltroPadronDTO filtro = new FiltroPadronDTO();
     private FiltroPadronDTO consultaMesas = new FiltroPadronDTO();
@@ -105,14 +109,24 @@ public class GestionPadronController implements Serializable {
     @Setter
     private boolean incluirOtrosCantones;
 
-    /** El cronograma permite asignar y retirar para este usuario (se evalúa al abrir la vista). */
+    /** Estado del padrón del proceso activo; null sin proceso activo. */
+    @Getter
+    private ec.com.antenasur.dto.EstadoPadronDTO estadoPadron;
+    /** Estado al que se va a pasar, elegido antes de abrir el diálogo de confirmación. */
+    @Getter
+    private EstadoPadron destinoPadron;
+    @Getter
+    @Setter
+    private String motivoPadron;
+
+    /** El cronograma y el estado del padrón permiten asignar y retirar a este usuario. */
     @Getter
     private boolean edicionPermitida;
 
     @PostConstruct
     public void init() {
-        edicionPermitida = service.permiteEdicion();
         procesoActivo = procesoService.getActivoDTO();
+        cargarEstadoPadron();
         if (procesoActivo != null) {
             filtro.setProcesoId(procesoActivo.getId());
         } else {
@@ -128,6 +142,40 @@ public class GestionPadronController implements Serializable {
         mesasLazy = new MesasLazy();
     }
 
+    private void cargarEstadoPadron() {
+        estadoPadron = estadoPadronService.consultar();
+        edicionPermitida = service.permiteEdicion(procesoActivo == null ? null : procesoActivo.getId());
+    }
+
+    /** Abre la confirmación del cambio de estado, con los datos actuales del padrón. */
+    public void prepararCambioPadron(String destino) {
+        destinoPadron = EstadoPadron.valueOf(destino);
+        motivoPadron = null;
+        cargarEstadoPadron();
+        recalcularAvance();
+    }
+
+    /** El cambio elegido vuelve a un estado anterior: se pide el motivo. */
+    public boolean isCambioExigeMotivo() {
+        return destinoPadron != null && estadoPadron != null && estadoPadron.getEstado().exigeMotivo(destinoPadron);
+    }
+
+    public void confirmarCambioPadron() {
+        try {
+            estadoPadronService.cambiar(estadoPadron == null ? null : estadoPadron.getProcesoId(), destinoPadron,
+                    motivoPadron, JsfUtil.getIPAddress());
+            JsfUtil.addSuccessMessageFromBundle("padron.estado.ok." + destinoPadron.name());
+            motivoPadron = null;
+            org.primefaces.PrimeFaces.current().ajax().addCallbackParam("estadoCambiado", true);
+        } catch (NegocioException e) {
+            JsfUtil.addErrorMessage(e.getMessage());
+        } catch (Exception e) {
+            log.error("Error cambiando el estado del padrón", e);
+            JsfUtil.addErrorMessage(Constantes.getMensaje("gestionPadron.error.operacion"));
+        }
+        cargarEstadoPadron();
+    }
+
     /** Dos consultas agregadas; solo se invoca al abrir la vista y tras cambiar el padrón. */
     private void recalcularAvance() {
         avance = service.avance(procesoActivo == null ? null : procesoActivo.getId());
@@ -141,7 +189,7 @@ public class GestionPadronController implements Serializable {
                 .findFirst()
                 .ifPresent(provincia -> {
                     filtro.setProvinciaId(provincia.getId());
-                    cantones = service.cantonesConRecintos(provincia.getId());
+                    cantones = service.cantonesConRecintos(provincia.getId(), filtro.getProcesoId());
                 });
     }
 
@@ -149,14 +197,14 @@ public class GestionPadronController implements Serializable {
         filtro.setCantonId(null);
         filtro.setParroquiaId(null);
         parroquias = List.of();
-        cantones = filtro.getProvinciaId() == null ? List.of() : service.cantonesConRecintos(filtro.getProvinciaId());
+        cantones = filtro.getProvinciaId() == null ? List.of() : service.cantonesConRecintos(filtro.getProvinciaId(), filtro.getProcesoId());
         recargarRecintos();
         actualizarConsulta();
     }
 
     public void cambiarCanton() {
         filtro.setParroquiaId(null);
-        parroquias = filtro.getCantonId() == null ? List.of() : service.parroquiasConRecintos(filtro.getCantonId());
+        parroquias = filtro.getCantonId() == null ? List.of() : service.parroquiasConRecintos(filtro.getCantonId(), filtro.getProcesoId());
         recargarRecintos();
         actualizarConsulta();
     }
@@ -177,7 +225,7 @@ public class GestionPadronController implements Serializable {
         filtro.setIglesiaNombre(null);
         filtro.setConPadron(null);
         parroquias = List.of();
-        cantones = filtro.getProvinciaId() == null ? List.of() : service.cantonesConRecintos(filtro.getProvinciaId());
+        cantones = filtro.getProvinciaId() == null ? List.of() : service.cantonesConRecintos(filtro.getProvinciaId(), filtro.getProcesoId());
         limpiarMesa();
         recargarRecintos();
         actualizarConsulta();

@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
+import ec.com.antenasur.dto.ProcesoElectoralDTO;
 import ec.com.antenasur.dto.ResultadoCategoriaPublicaDTO;
 import ec.com.antenasur.dto.ResultadoMesaPublicaDTO;
 import ec.com.antenasur.dto.ResultadoPublicoSnapshotDTO;
@@ -36,6 +37,9 @@ public class ResultadosPublicosCacheService {
     private ProcesoElectoralService procesoElectoralService;
 
     @Inject
+    private ec.com.antenasur.facade.tec.ProcesoElectoralFacade procesoElectoralFacade;
+
+    @Inject
     private EscrutinioService escrutinioService;
 
     @Inject
@@ -49,6 +53,9 @@ public class ResultadosPublicosCacheService {
 
     @Inject
     private ec.com.antenasur.facade.tec.CandidatoFacade candidatoFacade;
+
+    @Inject
+    private ec.com.antenasur.facade.tec.ProcesoResultadoFinalFacade resultadoFinalFacade;
 
     @Inject
     private ec.com.antenasur.facade.tec.MesaNoComputadaFacade mesaNoComputadaFacade;
@@ -65,6 +72,9 @@ public class ResultadosPublicosCacheService {
 
     private ResultadoPublicoSnapshotDTO snapshot = crearSnapshotVacio();
     private long ultimaReconstruccionMs;
+
+    /** Procesos cerrados que ya no son el activo, del más reciente al más antiguo. No cambian: se arman una vez. */
+    private java.util.Map<Integer, ResultadoPublicoSnapshotDTO> anteriores = new java.util.LinkedHashMap<>();
 
     @PostConstruct
     public void init() {
@@ -93,18 +103,86 @@ public class ResultadosPublicosCacheService {
         return copiarSnapshot(snapshot);
     }
 
+    /** Resultados publicables de un proceso: el activo o uno anterior cerrado; null si no es ninguno de ellos. */
+    @Lock(LockType.READ)
+    public ResultadoPublicoSnapshotDTO obtenerSnapshot(Integer procesoId) {
+        if (procesoId == null || esActivo(procesoId)) {
+            return copiarSnapshot(snapshot);
+        }
+        ResultadoPublicoSnapshotDTO anterior = anteriores.get(procesoId);
+        return anterior == null ? null : copiarSnapshot(anterior);
+    }
+
+    /** Procesos que el público puede consultar: el activo primero y luego los anteriores cerrados. */
+    @Lock(LockType.READ)
+    public List<ProcesoElectoralDTO> listarProcesosPublicos() {
+        List<ProcesoElectoralDTO> procesos = new ArrayList<>();
+        if (snapshot.getProcesoActivo() != null) {
+            procesos.add(ProcesoElectoralDTO.fromEntity(snapshot.getProcesoActivo()));
+        }
+        for (ResultadoPublicoSnapshotDTO anterior : anteriores.values()) {
+            if (!esActivo(anterior.getProcesoActivo().getId())) {
+                procesos.add(ProcesoElectoralDTO.fromEntity(anterior.getProcesoActivo()));
+            }
+        }
+        return procesos;
+    }
+
+    /** Proceso que se muestra al entrar; null si no hay ninguno. */
+    @Lock(LockType.READ)
+    public Integer procesoInicialId() {
+        return procesoInicial(snapshot, anteriores.keySet(), new Date());
+    }
+
+    /**
+     * El activo; pero mientras no tenga resultados ni fecha de votación programada, el último proceso
+     * cerrado, para que sus resultados no desaparezcan al activar uno nuevo.
+     */
+    static Integer procesoInicial(ResultadoPublicoSnapshotDTO activo, java.util.Collection<Integer> anteriores, Date ahora) {
+        Integer activoId = activo.getProcesoActivo() != null ? activo.getProcesoActivo().getId() : null;
+        boolean sinNadaQueMostrar = activoId == null
+                || (activo.getFinSufragio() == null && !activo.isPublicacionHabilitada(ahora));
+        return sinNadaQueMostrar && !anteriores.isEmpty() ? anteriores.iterator().next() : activoId;
+    }
+
+    private boolean esActivo(Integer procesoId) {
+        return snapshot.getProcesoActivo() != null && procesoId.equals(snapshot.getProcesoActivo().getId());
+    }
+
     private void refrescarSeguro() {
         try {
-            snapshot = construirSnapshot();
+            snapshot = construirSnapshot(procesoElectoralService.getActivo());
             ultimaReconstruccionMs = System.currentTimeMillis();
         } catch (Exception e) {
             log.error("ERROR AL REFRESCAR CACHE DE RESULTADOS PUBLICOS", e);
         }
+        refrescarAnteriores();
     }
 
-    private ResultadoPublicoSnapshotDTO construirSnapshot() {
+    /** Un fallo en un proceso anterior lo deja sin publicar, sin afectar al activo ni a los demás. */
+    private void refrescarAnteriores() {
+        try {
+            java.util.Map<Integer, ResultadoPublicoSnapshotDTO> nuevos = new java.util.LinkedHashMap<>();
+            for (ProcesoElectoral proceso : procesoElectoralFacade.listarCerradosNoActivos()) {
+                ResultadoPublicoSnapshotDTO previo = anteriores.get(proceso.getId());
+                if (previo == null) {
+                    try {
+                        previo = construirSnapshot(proceso);
+                    } catch (Exception e) {
+                        log.error("ERROR AL ARMAR LOS RESULTADOS PUBLICOS DEL PROCESO {}", proceso.getId(), e);
+                        continue;
+                    }
+                }
+                nuevos.put(proceso.getId(), previo);
+            }
+            anteriores = nuevos;
+        } catch (Exception e) {
+            log.error("ERROR AL CONSULTAR LOS PROCESOS ANTERIORES PUBLICOS", e);
+        }
+    }
+
+    private ResultadoPublicoSnapshotDTO construirSnapshot(ProcesoElectoral procesoActivo) {
         ResultadoPublicoSnapshotDTO nuevo = crearSnapshotVacio();
-        ProcesoElectoral procesoActivo = procesoElectoralService.getActivo();
         nuevo.setProcesoActivo(procesoActivo);
         nuevo.setUltimaActualizacion(new Date());
         if (procesoActivo == null || procesoActivo.getId() == null) {
@@ -163,9 +241,16 @@ public class ResultadosPublicosCacheService {
      * facades (el refresco programado corre sin usuario y los servicios exigen rol).
      */
     private void completarResultadosFinales(ResultadoPublicoSnapshotDTO nuevo, ProcesoElectoral proceso) {
+        ec.com.antenasur.dto.ResultadoFinalDTO.ListaFinal proclamada = proclamadaGuardada(proceso.getId());
         Integer listaId = proceso.getListaProclamadaId();
         ec.com.antenasur.model.tec.Lista lista = listaId != null ? listaFacade.find(listaId) : null;
-        if (lista != null) {
+        if (proclamada != null) {
+            // Con los nombres del cierre, aunque después cambien los de las personas o iglesias.
+            nuevo.setListaProclamadaNumero(proclamada.getNumero());
+            nuevo.setListaProclamadaNombre(proclamada.getNombre());
+            nuevo.setResolucionEmpate(proceso.getResolucionEmpate());
+            nuevo.setElectos(proclamada.getCandidatos());
+        } else if (lista != null) {
             nuevo.setListaProclamadaNumero(lista.getNumero());
             nuevo.setListaProclamadaNombre(lista.getNombre());
             nuevo.setResolucionEmpate(proceso.getResolucionEmpate());
@@ -190,6 +275,11 @@ public class ResultadosPublicosCacheService {
             noComputadas.add(fila);
         }
         nuevo.setMesasNoComputadas(noComputadas);
+    }
+
+    private ec.com.antenasur.dto.ResultadoFinalDTO.ListaFinal proclamadaGuardada(Integer procesoId) {
+        var copia = resultadoFinalFacade.buscarVigente(procesoId);
+        return copia == null ? null : ResultadoFinalJson.leer(copia).getProclamada();
     }
 
     private ResultadoPublicoSnapshotDTO crearSnapshotVacio() {

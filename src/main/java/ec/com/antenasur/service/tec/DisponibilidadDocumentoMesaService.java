@@ -42,6 +42,7 @@ public class DisponibilidadDocumentoMesaService {
         boolean revisor = acceso.esRevisor();
         var proceso = procesoId != null ? procesoFacade.find(procesoId) : null;
         boolean cerrado = proceso != null && proceso.isProcesoCerrado();
+        boolean definitivo = proceso != null && proceso.getEstadoPadron().isDefinitivo();
         var tiposActivos = new HashSet<>(facade.tiposActivos());
         for (MesaDocumentosDTO fila : filas) {
             var d = datos.get(fila.getMesaId());
@@ -54,6 +55,8 @@ public class DisponibilidadDocumentoMesaService {
             fila.setMesaCerrada(d.isCerrada());
             for (TipoDocumentoMesa tipo : TipoDocumentoMesa.values()) {
                 String motivo = motivo(tipo, d, revisor, fecha, listas, cerrado);
+                if (d.getEmpadronados() > 0 && requierePadronDefinitivo(tipo, definitivo, cerrado))
+                    motivo = mensaje("reportesMesa.regla.padron.definitivo");
                 if (motivo == null && tipo.getNombreTipo() != null && !tiposActivos.contains(tipo.getNombreTipo()))
                     motivo = mensaje("reportesMesa.error.tipo.documento");
                 if (tipo == TipoDocumentoMesa.ACTA_PARCIAL && motivo == null
@@ -67,6 +70,15 @@ public class DisponibilidadDocumentoMesaService {
                 fila.getEstados().put(tipo.name(), cerrado ? soloLectura(tipo, estado) : estado);
             }
         }
+    }
+
+    /**
+     * Padrón de mesa, acta parcial y certificados salen del padrón: solo se emiten y descargan con el padrón
+     * Definitivo. Un proceso cerrado conserva sus reglas ({@link #soloLectura}).
+     */
+    static boolean requierePadronDefinitivo(TipoDocumentoMesa tipo, boolean definitivo, boolean cerrado) {
+        return !definitivo && !cerrado && (tipo == TipoDocumentoMesa.PADRON_MESA
+                || tipo == TipoDocumentoMesa.ACTA_PARCIAL || tipo == TipoDocumentoMesa.CERTIFICADOS_VOTACION);
     }
 
     public MesaDocumentosDTO validar(TipoDocumentoMesa tipo, Integer proceso, Integer recinto, Integer mesa,
@@ -98,8 +110,8 @@ public class DisponibilidadDocumentoMesaService {
     /**
      * Motivo por el que la mesa no puede iniciar el escrutinio (paso 1: Apertura), o null si
      * está habilitada. Condiciones: la mesa existe y está vigente, el proceso es el activo,
-     * la junta está completa (las mismas reglas de mjrv) y la mesa tiene electores en el
-     * padrón del proceso. No se consulta {@code Mesa.estadoTarea}: no pertenece al proceso.
+     * la junta está completa (las mismas reglas de mjrv), la mesa tiene electores en el
+     * padrón del proceso y ese padrón es Definitivo. No se consulta {@code Mesa.estadoTarea}: no pertenece al proceso.
      */
     public String motivoBloqueoApertura(Integer proceso, Integer mesa) {
         var entidad = mesa != null ? mesaFacade.find(mesa) : null;
@@ -116,6 +128,7 @@ public class DisponibilidadDocumentoMesaService {
         long empadronados = 0;
         for (Object[] r : facade.padrones(proceso, List.of(mesa))) empadronados += ((Number) r[1]).longValue();
         if (empadronados == 0) return mensaje("actaE.apertura.bloqueo.padron");
+        if (!activo.getEstadoPadron().isDefinitivo()) return mensaje("actaE.apertura.bloqueo.padron.definitivo");
         // Al final, después de lo que el usuario puede corregir (junta y padrón): la hora del cronograma.
         return motivoHorarioApertura(cronogramaFacade.getFasePorTipo(proceso, FaseElectoral.SUFRAGIO),
                 java.time.Instant.now());

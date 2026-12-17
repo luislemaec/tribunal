@@ -11,11 +11,14 @@ import jakarta.inject.Named;
 
 import ec.com.antenasur.dto.CronogramaFaseDTO;
 import ec.com.antenasur.dto.ProcesoElectoralDTO;
+import ec.com.antenasur.enums.EstadoProceso;
 import ec.com.antenasur.enums.FaseElectoral;
 import ec.com.antenasur.enums.SeveridadCronograma;
 import ec.com.antenasur.exception.NegocioException;
 import ec.com.antenasur.service.tec.CronogramaService;
 import ec.com.antenasur.service.tec.ProcesoElectoralService;
+import ec.com.antenasur.service.tec.RecintoService;
+import ec.com.antenasur.util.Constantes;
 import ec.com.antenasur.util.JsfUtil;
 import lombok.Getter;
 import lombok.Setter;
@@ -38,6 +41,44 @@ public class CronogramaController implements Serializable {
 
     @Inject
     private ProcesoElectoralService procesoElectoralService;
+
+    @Inject
+    private RecintoService recintoService;
+
+    @Inject
+    private ec.com.antenasur.service.tec.TribunalService tribunalService;
+
+    /** Cargos del Tribunal sin autoridad en el proceso activo y abierto: hay que registrarlas. */
+    @Getter
+    private long cargosTribunalPendientes;
+
+    /** Proceso activo recién iniciado: falta registrar o copiar sus recintos y mesas. */
+    @Getter
+    private boolean sinRecintos;
+
+    @Inject
+    private ec.com.antenasur.service.tec.EstadoProcesoService estadoProcesoService;
+
+    @Inject
+    private ec.com.antenasur.service.tec.ResultadosPublicosCacheService resultadosPublicosCacheService;
+
+    @Inject
+    private ec.com.antenasur.bean.EstadoProcesoBean estadoProcesoBean;
+
+    /** El proceso en pantalla está guardado como activo: solo deja de serlo al activar otro. */
+    @Getter
+    private boolean activoGuardado;
+
+    /** Requisitos para convocar el proceso activo En preparación; vacía en los demás casos. */
+    @Getter
+    private List<ec.com.antenasur.dto.RequisitoConvocatoriaDTO> requisitos = new ArrayList<>();
+
+    /** Convocado y todavía sin datos electorales: la convocatoria se puede deshacer. */
+    @Getter
+    private boolean puedeVolverAPreparacion;
+
+    @Setter @Getter
+    private String motivoPreparacion;
 
     @Inject
     private CronogramaService cronogramaService;
@@ -95,32 +136,136 @@ public class CronogramaController implements Serializable {
     private void mostrarProceso(ProcesoElectoralDTO proceso) {
         procesoSeleccionado = proceso != null ? proceso : new ProcesoElectoralDTO();
         procesoElegidoId = procesoSeleccionado.getId();
+        activoGuardado = procesoElegidoId != null && Boolean.TRUE.equals(procesoSeleccionado.getActivo());
         cargarFasesDelProceso();
         faseSeleccionada = nuevaFase();
+    }
+
+    /** Estado de un proceso en el selector; uno cerrado que ya no es el activo es histórico. */
+    public String etiquetaEstado(ProcesoElectoralDTO proceso) {
+        if (proceso == null || proceso.getEstado() == null) {
+            return "";
+        }
+        boolean historico = proceso.getEstado() == EstadoProceso.CERRADO && !Boolean.TRUE.equals(proceso.getActivo());
+        return Constantes.getMensaje("proceso.estado." + (historico ? "HISTORICO" : proceso.getEstado()));
+    }
+
+    /** Todos los requisitos se cumplen. */
+    public boolean isPuedeConvocar() {
+        return !requisitos.isEmpty() && requisitos.stream().allMatch(r -> r.isCumplido());
+    }
+
+    private void cargarConvocatoria() {
+        EstadoProceso estado = activoGuardado ? procesoSeleccionado.getEstado() : null;
+        requisitos = estado == EstadoProceso.EN_PREPARACION
+                ? estadoProcesoService.requisitos(procesoSeleccionado.getId()) : new ArrayList<>();
+        puedeVolverAPreparacion = estado == EstadoProceso.EN_CURSO
+                && estadoProcesoService.puedeVolverAPreparacion(procesoSeleccionado.getId());
+    }
+
+    public void convocar() {
+        cambiarEstado(() -> estadoProcesoService.convocar(procesoSeleccionado.getId(), JsfUtil.getIPAddress()),
+                "proceso.ok.convocado");
+    }
+
+    public void volverAPreparacion() {
+        cambiarEstado(() -> estadoProcesoService.volverAPreparacion(procesoSeleccionado.getId(), motivoPreparacion,
+                JsfUtil.getIPAddress()), "proceso.ok.preparacion");
+    }
+
+    private void cambiarEstado(Runnable cambio, String mensajeOk) {
+        try {
+            cambio.run();
+            motivoPreparacion = null;
+            mostrarProceso(procesoElectoralService.obtenerDTOPorId(procesoSeleccionado.getId()));
+            procesos = procesoElectoralService.listarDTOs();
+            actualizarEstadoGlobal();
+            org.primefaces.PrimeFaces.current().ajax().addCallbackParam("estadoCambiado", true);
+            JsfUtil.addSuccessMessageFromBundle(mensajeOk);
+        } catch (NegocioException e) {
+            JsfUtil.addErrorMessage(e.getMessage());
+        } catch (Exception e) {
+            log.error("ERROR AL CAMBIAR EL ESTADO DEL PROCESO", e);
+            JsfUtil.addErrorMessageFromBundle("proceso.error.operacion");
+        }
+    }
+
+    /** La etiqueta de todas las páginas y los resultados públicos se leen de la caché: se rehace ya. */
+    private void actualizarEstadoGlobal() {
+        resultadosPublicosCacheService.refrescarAhora();
+        estadoProcesoBean.recargar();
+        org.primefaces.PrimeFaces.current().ajax().update("tecEstadoProceso", "tecAvisoPreparacion");
     }
 
     public void cargarFasesDelProceso() {
         if (procesoSeleccionado != null && procesoSeleccionado.getId() != null) {
             fases = cronogramaService.listarDTOsPorProceso(procesoSeleccionado.getId());
             soloLectura = procesoElectoralService.isCerrado(procesoSeleccionado.getId());
+            sinRecintos = Boolean.TRUE.equals(procesoSeleccionado.getActivo()) && !soloLectura
+                    && recintoService.activoSinRecintos();
+            cargosTribunalPendientes = Boolean.TRUE.equals(procesoSeleccionado.getActivo()) && !soloLectura
+                    ? tribunalService.contarCargosPendientes(procesoSeleccionado.getId()) : 0L;
         } else {
+            sinRecintos = false;
+            cargosTribunalPendientes = 0L;
             fases = new ArrayList<>();
             soloLectura = false;
         }
+        cargarConvocatoria();
     }
 
     public void nuevoProceso() {
         mostrarProceso(null);
     }
 
+    /** Nombre del proceso En preparación que dejaría de ser el activo; se muestra al pedir la confirmación. */
+    @Getter
+    private String procesoAbiertoActual;
+
+    /**
+     * Guarda el proceso. Si con ello se activa y el activo actual sigue En preparación, no guarda nada
+     * hasta que se confirme. Si el actual está En curso, el servicio lo rechaza: primero se cierra.
+     */
     public void guardarProceso() {
+        try {
+            if (requiereConfirmarActivacion()) {
+                org.primefaces.PrimeFaces.current().ajax().update("frmConfirmarActivacion");
+                org.primefaces.PrimeFaces.current().executeScript("PF('dlgConfirmarActivacion').show()");
+                return;
+            }
+        } catch (Exception e) {
+            log.error("ERROR AL COMPROBAR EL PROCESO ACTIVO", e);
+            JsfUtil.addErrorMessage("No se pudo guardar el proceso");
+            return;
+        }
+        confirmarGuardarProceso();
+    }
+
+    boolean requiereConfirmarActivacion() {
+        procesoAbiertoActual = null;
+        if (procesoSeleccionado == null || !Boolean.TRUE.equals(procesoSeleccionado.getActivo())) {
+            return false;
+        }
+        ProcesoElectoralDTO activo = procesoElectoralService.getActivoDTO();
+        if (activo == null || activo.getId().equals(procesoSeleccionado.getId())
+                || activo.getEstado() != EstadoProceso.EN_PREPARACION) {
+            return false;
+        }
+        procesoAbiertoActual = activo.getNombre();
+        return true;
+    }
+
+    public void confirmarGuardarProceso() {
         try {
             ProcesoElectoralDTO p = procesoElectoralService.guardarDesdeDTO(procesoSeleccionado);
             if (p != null) {
                 mostrarProceso(p);
                 procesos = procesoElectoralService.listarDTOs();
+                actualizarEstadoGlobal();
                 JsfUtil.addSuccessMessage("Proceso guardado");
             }
+        } catch (NegocioException e) {
+            JsfUtil.addErrorMessage(e.getMessage());
         } catch (Exception e) {
             log.error("ERROR AL GUARDAR PROCESO", e);
             JsfUtil.addErrorMessage("No se pudo guardar el proceso");

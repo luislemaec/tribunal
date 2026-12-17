@@ -62,6 +62,8 @@ public class LugarVotacionBean implements Serializable {
 
     private Boolean cerrada;
 
+    private Boolean sinPublicar;
+
     /** Desafío nuevo para cada página que se entrega (una vez por petición). */
     public DesafioAntiRobot.Desafio getDesafio() {
         if (desafio == null) {
@@ -78,6 +80,23 @@ public class LugarVotacionBean implements Serializable {
         return cerrada;
     }
 
+    /** El padrón sigue en elaboración: la página solo muestra el aviso. */
+    public boolean isSinPublicar() {
+        if (sinPublicar == null) {
+            sinPublicar = consultaService.isSinPublicar();
+        }
+        return sinPublicar;
+    }
+
+    public boolean isDisponible() {
+        return !isCerrada() && !isSinPublicar();
+    }
+
+    /** Padrón preliminar: el resultado se muestra con el aviso de que puede cambiar. */
+    public boolean isPreliminar() {
+        return consultaService.isPreliminar();
+    }
+
     public void buscar() {
         lugar = null;
         try {
@@ -91,6 +110,7 @@ public class LugarVotacionBean implements Serializable {
                 case OCUPADO -> JsfUtil.addWarningMessageFromBundle("consultaLugar.mensaje.ocupado");
                 case VERIFICACION -> JsfUtil.addErrorMessageFromBundle("consultaLugar.mensaje.verificacion");
                 case CERRADA -> cerrada = true; // La página se vuelve a dibujar con el aviso.
+                case SIN_PUBLICAR -> sinPublicar = true; // Igual que CERRADA: solo el aviso.
                 case SIN_PROCESO -> JsfUtil.addWarningMessageFromBundle("consultaLugar.mensaje.sin.proceso");
             }
         } catch (Exception e) {

@@ -7,6 +7,8 @@ import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.AttributeOverrides;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -16,6 +18,8 @@ import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
 import jakarta.persistence.UniqueConstraint;
 
+import ec.com.antenasur.enums.EstadoPadron;
+import ec.com.antenasur.enums.EstadoProceso;
 import ec.com.antenasur.model.generic.EntidadAuditable;
 import ec.com.antenasur.model.generic.EntidadBase;
 import lombok.Getter;
@@ -128,7 +132,60 @@ public class ProcesoElectoral extends EntidadAuditable implements Serializable {
     @Column(name = "proce_base_reglamentaria", length = 2000)
     private String baseReglamentaria;
 
+    /** EN_PREPARACION o EN_CURSO (V23); el cierre va en {@link #cerrado}. Ver {@link #getEstadoProceso()}. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "proce_estado", length = 20, nullable = false)
+    private EstadoProceso estadoProceso = EstadoProceso.EN_PREPARACION;
+
+    @Setter @Getter
+    @Temporal(TemporalType.TIMESTAMP)
+    @Column(name = "proce_f_convocatoria")
+    private Date fechaConvocatoria;
+
+    @Setter @Getter
+    @Column(name = "proce_u_convocatoria", length = 255)
+    private String usuarioConvocatoria;
+
+    /** Estado del padrón de este proceso (V22); lo cambia {@code EstadoPadronService}. */
+    @Setter
+    @Enumerated(EnumType.STRING)
+    @Column(name = "proce_estado_padron", length = 20, nullable = false)
+    private EstadoPadron estadoPadron = EstadoPadron.EN_ELABORACION;
+
+    @Setter @Getter
+    @Temporal(TemporalType.TIMESTAMP)
+    @Column(name = "proce_f_estado_padron")
+    private Date fechaEstadoPadron;
+
+    @Setter @Getter
+    @Column(name = "proce_u_estado_padron", length = 255)
+    private String usuarioEstadoPadron;
+
+    /** Motivo del último cambio, obligatorio cuando el padrón volvió a un estado anterior. */
+    @Setter @Getter
+    @Column(name = "proce_motivo_padron", length = 1000)
+    private String motivoPadron;
+
     public ProcesoElectoral() {
+    }
+
+    public EstadoProceso getEstadoProceso() {
+        if (isProcesoCerrado()) {
+            return EstadoProceso.CERRADO;
+        }
+        return estadoProceso == null ? EstadoProceso.EN_PREPARACION : estadoProceso;
+    }
+
+    /** Solo En preparación o En curso: «Cerrado» se deriva de {@link #cerrado}. */
+    public void setEstadoProceso(EstadoProceso estado) {
+        if (estado == null || estado == EstadoProceso.CERRADO) {
+            throw new IllegalArgumentException("El cierre del proceso se registra con setCerrado");
+        }
+        this.estadoProceso = estado;
+    }
+
+    public EstadoPadron getEstadoPadron() {
+        return estadoPadron == null ? EstadoPadron.EN_ELABORACION : estadoPadron;
     }
 
     public boolean isProcesoCerrado() {

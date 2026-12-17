@@ -3,6 +3,7 @@ package ec.com.antenasur.dto;
 import java.io.Serializable;
 import java.util.Date;
 
+import ec.com.antenasur.enums.EstadoProceso;
 import ec.com.antenasur.model.tec.ProcesoElectoral;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -21,6 +22,8 @@ public class ProcesoElectoralDTO implements Serializable {
     private Date fechaInicio;
     private Date fechaFin;
     private Boolean activo;
+    /** Solo lectura: lo cambian EstadoProcesoService y CierreProcesoService, no el guardado del proceso. */
+    private EstadoProceso estado;
 
     public static ProcesoElectoralDTO fromEntity(ProcesoElectoral p) {
         if (p == null) return null;
@@ -31,6 +34,7 @@ public class ProcesoElectoralDTO implements Serializable {
         dto.setFechaInicio(p.getFechaInicio());
         dto.setFechaFin(p.getFechaFin());
         dto.setActivo(p.getActivo());
+        dto.setEstado(p.getEstadoProceso());
         return dto;
     }
 

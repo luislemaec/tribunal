@@ -15,6 +15,56 @@
             <ui:param name="descripcion" value="#{msg['pagina.padron.descripcion']}"/>
         </ui:include>
 
+            <!-- Estado del padrón del proceso (EstadoPadronService). -->
+            <p:outputPanel id="pnlEstadoPadron" layout="block" rendered="#{not empty gestionPadronController.estadoPadron}"
+                           styleClass="surface-card shadow-1 border-round-lg p-3 mb-3">
+                <div class="flex flex-column md:flex-row md:align-items-center md:justify-content-between gap-3">
+                    <div>
+                        <div class="flex flex-wrap align-items-center gap-2 mb-1">
+                            <span class="text-900 font-medium">#{msg['padron.estado.titulo']}</span>
+                            <p:tag value="#{msg['padron.estado.'.concat(gestionPadronController.estadoPadron.estado)]}"
+                                   icon="pi #{gestionPadronController.estadoPadron.estado eq 'DEFINITIVO' ? 'pi-lock' : (gestionPadronController.estadoPadron.estado eq 'PRELIMINAR' ? 'pi-eye' : 'pi-pencil')}"
+                                   severity="#{gestionPadronController.estadoPadron.estado eq 'DEFINITIVO' ? 'success' : (gestionPadronController.estadoPadron.estado eq 'PRELIMINAR' ? 'info' : 'warning')}"/>
+                        </div>
+                        <p class="m-0 text-700">#{estadoProcesoBean.enPreparacion ? msg['padron.estado.detalle.preparacion'] : msg['padron.estado.detalle.'.concat(gestionPadronController.estadoPadron.estado)]}</p>
+                        <h:panelGroup layout="block" styleClass="tec-meta mt-1" rendered="#{not empty gestionPadronController.estadoPadron.fecha}">
+                            #{msg['padron.estado.desde']}
+                            <h:outputText value="#{gestionPadronController.estadoPadron.fecha}">
+                                <f:convertDateTime pattern="dd/MM/yyyy HH:mm" timeZone="America/Guayaquil"/>
+                            </h:outputText>
+                            <h:outputText value=" · #{msg['padron.estado.motivo']}: #{gestionPadronController.estadoPadron.motivo}"
+                                          rendered="#{not empty gestionPadronController.estadoPadron.motivo}"/>
+                        </h:panelGroup>
+                        <h:panelGroup layout="block" styleClass="tec-meta mt-1"
+                                      rendered="#{gestionPadronController.estadoPadron.puedeCambiar and gestionPadronController.estadoPadron.estado eq 'DEFINITIVO' and gestionPadronController.estadoPadron.mesasAbiertas}">
+                            #{msg['padron.estado.error.mesas.abiertas']}
+                        </h:panelGroup>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <p:commandButton value="#{msg['padron.estado.accion.elaborar']}" icon="pi pi-undo" process="@this"
+                                         action="#{gestionPadronController.prepararCambioPadron('EN_ELABORACION')}"
+                                         update=":frmEstadoPadron" oncomplete="PF('dlgEstadoPadron').show()"
+                                         rendered="#{gestionPadronController.estadoPadron.puedeVolverAElaboracion}"
+                                         styleClass="tec-btn ui-button-outlined ui-button-secondary"/>
+                        <p:commandButton value="#{msg['padron.estado.accion.publicar']}" icon="pi pi-eye" process="@this"
+                                         action="#{gestionPadronController.prepararCambioPadron('PRELIMINAR')}"
+                                         update=":frmEstadoPadron" oncomplete="PF('dlgEstadoPadron').show()"
+                                         rendered="#{gestionPadronController.estadoPadron.puedePublicar}"
+                                         styleClass="tec-btn "/>
+                        <p:commandButton value="#{msg['padron.estado.accion.definitivo']}" icon="pi pi-lock" process="@this"
+                                         action="#{gestionPadronController.prepararCambioPadron('DEFINITIVO')}"
+                                         update=":frmEstadoPadron" oncomplete="PF('dlgEstadoPadron').show()"
+                                         rendered="#{gestionPadronController.estadoPadron.puedeDeclararDefinitivo}"
+                                         styleClass="tec-btn "/>
+                        <p:commandButton value="#{msg['padron.estado.accion.reabrir']}" icon="pi pi-lock-open" process="@this"
+                                         action="#{gestionPadronController.prepararCambioPadron('PRELIMINAR')}"
+                                         update=":frmEstadoPadron" oncomplete="PF('dlgEstadoPadron').show()"
+                                         rendered="#{gestionPadronController.estadoPadron.puedeReabrir}"
+                                         styleClass="tec-btn ui-button-outlined ui-button-warning"/>
+                    </div>
+                </div>
+            </p:outputPanel>
+
             <!-- Prioridad 1: estado general y avance. Cifras agregadas del proceso
                  vigente, sin detalle por iglesia. -->
             <p:outputPanel id="pnlAvance" layout="block" styleClass="surface-card shadow-1 border-round-lg p-3 mb-3">
@@ -130,7 +180,7 @@
                         <p:tag value="#{msg['padron.contador.iglesias.asignadas']}: #{gestionPadronController.iglesiasAsignadas.size()}"
                                rendered="#{not empty gestionPadronController.filtro.mesaId}" severity="success"/>
                         <!-- Asignar y Retirar quedan deshabilitados: se explica por qué. -->
-                        <p:tag value="#{msg['padron.cronograma.bloqueado']}" icon="pi pi-lock" severity="warning"
+                        <p:tag value="#{estadoProcesoBean.enPreparacion ? msg['padron.preparacion.bloqueado'] : (gestionPadronController.estadoPadron.estado eq 'DEFINITIVO' ? msg['padron.estado.bloqueado'] : msg['padron.cronograma.bloqueado'])}" icon="pi pi-lock" severity="warning"
                                rendered="#{not empty gestionPadronController.filtro.mesaId and not gestionPadronController.edicionPermitida}"/>
                     </div>
                 </div>
@@ -306,6 +356,39 @@
                     </p:tab>
                 </p:tabView>
             </p:outputPanel>
+        </h:form>
+
+        <!-- Fuera del formulario principal: confirmar solo envía el motivo. -->
+        <h:form id="frmEstadoPadron">
+            <p:dialog styleClass="tec-dialog tec-dialog--md" widgetVar="dlgEstadoPadron" modal="true" resizable="false"
+                      responsive="true" closeOnEscape="true" header="#{msg['padron.estado.dlg.titulo']}">
+                <p:outputPanel id="pnlCambio" layout="block" styleClass="ui-fluid">
+                    <h:panelGroup rendered="#{not empty gestionPadronController.destinoPadron and not empty gestionPadronController.estadoPadron}">
+                        <p class="mt-0">
+                            #{msg['padron.estado.dlg.pasa']}
+                            <strong>#{msg['padron.estado.'.concat(gestionPadronController.destinoPadron)]}</strong>.
+                            #{msg['padron.estado.dlg.'.concat(gestionPadronController.cambioExigeMotivo ? 'volver.' : 'avanzar.').concat(gestionPadronController.destinoPadron)]}
+                        </p>
+                        <p:staticMessage severity="warn" styleClass="w-full mb-3"
+                                         summary="#{gestionPadronController.avance.iglesiasPendientes} #{msg['padron.estado.dlg.pendientes']}"
+                                         rendered="#{not gestionPadronController.cambioExigeMotivo and gestionPadronController.avance.iglesiasPendientes gt 0}"/>
+                        <h:panelGroup rendered="#{gestionPadronController.cambioExigeMotivo}">
+                            <p:outputLabel for="motivoPadron" value="#{msg['padron.estado.dlg.motivo']}"/>
+                            <p:inputTextarea id="motivoPadron" value="#{gestionPadronController.motivoPadron}"
+                                             rows="3" maxlength="1000" autoResize="false"/>
+                        </h:panelGroup>
+                    </h:panelGroup>
+                </p:outputPanel>
+                <f:facet name="footer">
+                    <p:commandButton type="button" value="#{msg['btn.cancel']}" icon="pi pi-times"
+                                     onclick="PF('dlgEstadoPadron').hide()"
+                                     styleClass="tec-btn ui-button-outlined ui-button-secondary"/>
+                    <p:commandButton value="#{msg['padron.estado.dlg.confirmar']}" icon="pi pi-check"
+                                     styleClass="tec-btn" action="#{gestionPadronController.confirmarCambioPadron}"
+                                     process="@form" update=":frmPadron :frmGlobal:growlGlobal"
+                                     oncomplete="if (args &amp;&amp; args.estadoCambiado) PF('dlgEstadoPadron').hide()"/>
+                </f:facet>
+            </p:dialog>
         </h:form>
     </ui:define>
 </ui:composition>

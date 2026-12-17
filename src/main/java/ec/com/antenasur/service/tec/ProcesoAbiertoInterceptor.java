@@ -15,8 +15,13 @@ public class ProcesoAbiertoInterceptor {
 
     @AroundInvoke
     public Object verificar(InvocationContext invocation) throws Exception {
-        if (invocation.getMethod().isAnnotationPresent(RequiereProcesoAbierto.class)) {
+        // Cerrado: solo lectura. En preparación: solo lo que es parte de la configuración.
+        RequiereProcesoAbierto regla = invocation.getMethod().getAnnotation(RequiereProcesoAbierto.class);
+        if (regla != null) {
             procesoElectoralService.exigirAbierto();
+            if (!regla.enPreparacion()) {
+                procesoElectoralService.exigirConvocado();
+            }
         }
         return invocation.proceed();
     }

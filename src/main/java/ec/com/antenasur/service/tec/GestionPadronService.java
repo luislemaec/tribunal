@@ -34,7 +34,8 @@ import ec.com.antenasur.util.Constantes;
  * <p>Roles: los mismos que acceden a Padron por menu (el filtro de paginas decide quien entra);
  * aqui se exige ademas una identidad autenticada en el EJB. Las escrituras respetan el
  * cronograma con la misma politica que Personas (EDICION_PADRON, con la excepcion de
- * Administrador y Tribunal de CronogramaService).</p>
+ * Administrador y Tribunal de CronogramaService). Con el padron Definitivo no escribe nadie
+ * (EstadoPadronService); al cambiarlo se dan de baja los documentos emitidos de la mesa.</p>
  */
 @Stateless
 @DeclareRoles({ "SITEC-Administrador", "SITEC-Tribunal", "SITEC-IglesiaAdmin", "SITEC-Presidente-mesa" })
@@ -66,9 +67,11 @@ public class GestionPadronService {
                 : facade.resumenIglesias(mesa, proceso, asignadas, incluirOtrasParroquias, incluirOtrosCantones);
     }
 
-    /** Las escrituras del padron estan permitidas para el usuario actual segun el cronograma. */
-    public boolean permiteEdicion() {
-        return cronogramaService.permite(OperacionCronograma.EDICION_PADRON);
+    /** Las escrituras del padron estan permitidas para el usuario actual segun el cronograma y el estado del padron. */
+    public boolean permiteEdicion(Integer proceso) {
+        return proceso != null && !cronogramaService.enPreparacion()
+                && cronogramaService.permite(OperacionCronograma.EDICION_PADRON)
+                && !facade.estadoPadron(proceso).isDefinitivo();
     }
 
     /**
@@ -114,8 +117,8 @@ public class GestionPadronService {
     }
 
     public List<OpcionPadronDTO> geografia(Integer padre) { return facade.geografia(padre); }
-    public List<OpcionPadronDTO> cantonesConRecintos(Integer provincia) { return facade.cantonesConRecintos(provincia); }
-    public List<OpcionPadronDTO> parroquiasConRecintos(Integer canton) { return facade.parroquiasConRecintos(canton); }
+    public List<OpcionPadronDTO> cantonesConRecintos(Integer provincia, Integer proceso) { return facade.cantonesConRecintos(provincia, proceso); }
+    public List<OpcionPadronDTO> parroquiasConRecintos(Integer canton, Integer proceso) { return facade.parroquiasConRecintos(canton, proceso); }
     public List<OpcionPadronDTO> recintos(FiltroPadronDTO f) { return facade.recintos(f); }
     public List<OpcionPadronDTO> mesas(Integer recinto) { return facade.opcionesMesas(recinto); }
     public List<OpcionPadronDTO> iglesias(Integer mesa, Integer proceso) { return facade.iglesias(mesa, proceso); }
@@ -146,12 +149,14 @@ public class GestionPadronService {
 
     private ProcesoElectoral validarContexto(Integer procesoId, Integer recintoId, Integer mesaId) {
         if (procesoId == null || recintoId == null || mesaId == null) error("seleccion");
-        if (!permiteEdicion()) error("cronograma");
+        if (!cronogramaService.permite(OperacionCronograma.EDICION_PADRON)) error("cronograma");
         ProcesoElectoral proceso = facade.bloquearProceso(procesoId);
         if (proceso == null || !Boolean.TRUE.equals(proceso.getEstado()) || !Boolean.TRUE.equals(proceso.getActivo())) error("proceso.inactivo");
+        if (facade.estadoPadron(procesoId).isDefinitivo()) error("definitivo");
         Mesa mesa = mesaFacade.buscarDetallePorId(mesaId);
         if (mesa == null || !Boolean.TRUE.equals(mesa.getEstado()) || mesa.getRecinto() == null
-                || !Boolean.TRUE.equals(mesa.getRecinto().getEstado()) || !recintoId.equals(mesa.getRecinto().getId())) error("seleccion");
+                || !Boolean.TRUE.equals(mesa.getRecinto().getEstado()) || !recintoId.equals(mesa.getRecinto().getId())
+                || !mesa.esDelProceso(procesoId)) error("seleccion");
         if (facade.escrutinioIniciado(mesaId, procesoId)) error("escrutinio");
         return proceso;
     }
@@ -311,6 +316,7 @@ public class GestionPadronService {
             registros.add(p);
         }
         facade.guardar(registros);
+        facade.darDeBajaDocumentosDelPadron(procesoId, mesaId);
         return registros;
     }
 
@@ -331,6 +337,7 @@ public class GestionPadronService {
         if (facade.tieneJrv(padrones.stream().map(p -> p.getIglesiaPersona().getId()).toList(), proceso)) error("jrv");
         for (Padron p : padrones) p.setEstado(false);
         facade.guardar(padrones);
+        facade.darDeBajaDocumentosDelPadron(proceso, mesa);
         return padrones;
     }
 

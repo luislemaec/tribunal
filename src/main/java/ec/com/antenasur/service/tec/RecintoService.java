@@ -47,6 +47,9 @@ public class RecintoService extends AbstractService<Recinto, Integer, RecintoFac
     @Inject
     private ProcesoElectoralFacade procesoElectoralFacade;
 
+    @Inject
+    private ProcesoElectoralService procesoElectoralService;
+
     @Override
     protected RecintoFacade getFacade() {
         return recintoFacade;
@@ -76,12 +79,9 @@ public class RecintoService extends AbstractService<Recinto, Integer, RecintoFac
         super.remove(entity);
     }
 
-    public Recinto buscaRecintoPorNombre(String nombreRecinto) {
-        return recintoFacade.buscaRecintoPorNombre(nombreRecinto);
-    }
-
+    /** Recintos del proceso activo en esas parroquias. */
     public List<Recinto> getRecintosPorParroquias(List<Geograp> parroquias) {
-        return recintoFacade.getRecintosPorParroquias(parroquias);
+        return recintoFacade.getRecintosPorParroquias(parroquias, procesoActivoId());
     }
 
     // ----- API basada en DTO -----
@@ -93,23 +93,28 @@ public class RecintoService extends AbstractService<Recinto, Integer, RecintoFac
         return RecintoDTO.fromEntity(recintoFacade.find(id));
     }
 
+    /** Recintos vigentes del proceso activo. Los de otros procesos no se mezclan. */
     public List<RecintoDTO> listarDTOs() {
-        return mapearLista(recintoFacade.findAll());
+        return mapearLista(recintoFacade.listarDelProceso(procesoActivoId()));
+    }
+
+    /** El proceso activo todavía no tiene recintos: hay que registrarlos o copiarlos antes del padrón. */
+    public boolean activoSinRecintos() {
+        ProcesoElectoral activo = procesoElectoralFacade.getActivo();
+        return activo != null && recintoFacade.listarDelProceso(activo.getId()).isEmpty();
+    }
+
+    private Integer procesoActivoId() {
+        ProcesoElectoral activo = procesoElectoralFacade.getActivo();
+        return activo != null ? activo.getId() : null;
     }
 
     public List<RecintoDTO> listarDTOsPorParroquias(List<Geograp> parroquias) {
-        return mapearLista(recintoFacade.getRecintosPorParroquias(parroquias));
+        return mapearLista(recintoFacade.getRecintosPorParroquias(parroquias, procesoActivoId()));
     }
 
     public List<RecintoDTO> listarDTOsPorProceso(Integer procesoId) {
         return mapearLista(recintoFacade.listarPorProceso(procesoId));
-    }
-
-    public RecintoDTO buscarDTOPorNombre(String nombre) {
-        if (nombre == null || nombre.isEmpty()) {
-            return null;
-        }
-        return RecintoDTO.fromEntity(recintoFacade.buscaRecintoPorNombre(nombre));
     }
 
     /**
@@ -130,6 +135,8 @@ public class RecintoService extends AbstractService<Recinto, Integer, RecintoFac
 
         if (dto.getId() == null) {
             Recinto nuevo = dto.toEntity();
+            nuevo.setProcesoId(procesoActivoId());
+            procesoElectoralService.exigirEditable(nuevo.getProcesoId());
             nuevo.setUbicacion(ubicacion);
             return RecintoDTO.fromEntity(recintoFacade.create(nuevo));
         }
@@ -137,6 +144,7 @@ public class RecintoService extends AbstractService<Recinto, Integer, RecintoFac
         if (actual == null) {
             return null;
         }
+        procesoElectoralService.exigirEditable(actual.getProcesoId());
         boolean cambiaParroquia = actual.getUbicacion() == null || !actual.getUbicacion().getId().equals(ubicacion.getId());
         if (cambiaParroquia) {
             // Cambiar la parroquia movería de ubicación todas sus mesas y su padrón, sin pasar por la
@@ -160,6 +168,7 @@ public class RecintoService extends AbstractService<Recinto, Integer, RecintoFac
         if (r == null) {
             return null;
         }
+        procesoElectoralService.exigirEditable(r.getProcesoId());
         return RecintoDTO.fromEntity(recintoFacade.delete(r));
     }
 

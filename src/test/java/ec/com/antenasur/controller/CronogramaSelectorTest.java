@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 
 import ec.com.antenasur.dto.CronogramaFaseDTO;
 import ec.com.antenasur.dto.ProcesoElectoralDTO;
+import ec.com.antenasur.enums.EstadoProceso;
 import ec.com.antenasur.service.tec.CronogramaService;
 import ec.com.antenasur.service.tec.ProcesoElectoralService;
 
@@ -22,6 +23,7 @@ class CronogramaSelectorTest {
 
     private final CronogramaController controller = new CronogramaController();
     private ProcesoElectoralDTO guardado;
+    private boolean actualCerrado = true;
 
     private static ProcesoElectoralDTO proceso(int id, String nombre, boolean activo) {
         ProcesoElectoralDTO p = new ProcesoElectoralDTO();
@@ -36,7 +38,9 @@ class CronogramaSelectorTest {
         inyectar("procesoElectoralService", new ProcesoElectoralService() {
             @Override
             public ProcesoElectoralDTO getActivoDTO() {
-                return proceso(1, "Actual", true);
+                ProcesoElectoralDTO p = proceso(1, "Actual", true);
+                p.setEstado(actualCerrado ? EstadoProceso.CERRADO : EstadoProceso.EN_PREPARACION);
+                return p;
             }
 
             @Override
@@ -51,7 +55,7 @@ class CronogramaSelectorTest {
 
             @Override
             public boolean isCerrado(Integer id) {
-                return id == 1;
+                return id == 1 && actualCerrado;
             }
 
             @Override
@@ -91,6 +95,24 @@ class CronogramaSelectorTest {
         assertEquals(false, guardado.getActivo());
         assertEquals(false, controller.isSoloLectura());
         assertEquals(2, controller.getFaseSeleccionada().getProcesoId());
+    }
+
+    @Test
+    void activarOtroPideConfirmarSoloSiElActualSigueEnPreparacion() {
+        controller.setProcesoElegidoId(2);
+        controller.seleccionarProceso();
+        controller.getProcesoSeleccionado().setActivo(true);
+        assertEquals(false, controller.requiereConfirmarActivacion());
+
+        actualCerrado = false;
+        assertTrue(controller.requiereConfirmarActivacion());
+        assertEquals("Actual", controller.getProcesoAbiertoActual());
+
+        controller.getProcesoSeleccionado().setActivo(false);
+        assertEquals(false, controller.requiereConfirmarActivacion());
+        controller.getProcesoSeleccionado().setActivo(true);
+        controller.getProcesoSeleccionado().setId(1);
+        assertEquals(false, controller.requiereConfirmarActivacion());
     }
 
     @Test

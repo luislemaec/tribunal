@@ -405,7 +405,7 @@ public class ActaEController implements Serializable {
         cargarGeografiaOperativa();
         this.listaRecintos = new ArrayList<>();
         this.listaMesas = new ArrayList<>();
-        this.listas = listaService.findAll();
+        this.listas = listaService.listarPorProceso(procesoConsultaId);
         this.categoriasVotos = categoriaVotoService.getCategoriasOrdenados(
                 procesoActivo != null ? procesoActivo.getId() : null);
 
@@ -656,7 +656,7 @@ public class ActaEController implements Serializable {
             JsfUtil.addWarningMessageFromBundle("actaE.mensaje.sin.proceso");
             return;
         }
-        List<MesaDTO> mesas = mesaService.listarDTOs();
+        List<MesaDTO> mesas = mesaService.listarDTOsPorProceso(procesoId);
         if (mesas == null) {
             mesas = new ArrayList<>();
         }

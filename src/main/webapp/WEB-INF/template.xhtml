@@ -98,9 +98,25 @@
                             <ui:fragment rendered="#{not empty tecPagina}"><li aria-current="page">#{tecPagina}</li></ui:fragment>
                         </ul>
                     </div>
+                    <!-- Estado y etapa del proceso activo. Siempre presente: Cronograma lo actualiza por Ajax. -->
+                    <h:panelGroup id="tecEstadoProceso" layout="block" styleClass="tec-estado-proceso">
+                        <h:panelGroup rendered="#{estadoProcesoBean.hayProceso}">
+                            <span class="tec-estado-proceso__rotulo">#{msg['proceso.estado.rotulo']}</span>
+                            <strong>#{estadoProcesoBean.etiqueta}</strong>
+                        </h:panelGroup>
+                    </h:panelGroup>
                 </div>
 
                 <div class="layout-content">
+                    <!-- En preparación: solo configuración (lo exige el servidor). -->
+                    <h:panelGroup id="tecAvisoPreparacion" layout="block">
+                        <h:panelGroup rendered="#{estadoProcesoBean.enPreparacion}">
+                            <div class="callout callout--info mb-3 flex align-items-center gap-2" role="status">
+                                <i class="pi pi-wrench" aria-hidden="true"/>
+                                <span>#{msg['proceso.preparacion.aviso']}</span>
+                            </div>
+                        </h:panelGroup>
+                    </h:panelGroup>
                     <!-- Proceso cerrado por el Tribunal: todo en solo lectura (lo exige el servidor). -->
                     <ui:fragment rendered="#{estadoProcesoBean.procesoCerrado}">
                         <div class="callout callout--info mb-3 flex align-items-center gap-2" role="status">

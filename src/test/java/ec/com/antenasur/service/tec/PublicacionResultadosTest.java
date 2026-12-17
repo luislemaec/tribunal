@@ -1,7 +1,9 @@
 package ec.com.antenasur.service.tec;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Date;
@@ -32,6 +34,21 @@ class PublicacionResultadosTest {
         assertTrue(s.isPublicacionHabilitada(AHORA), "sin fase SUFRAGIO");
         s.setFinSufragio(new Date(20_000L));
         assertTrue(s.isPublicacionHabilitada(AHORA), "fase movida al futuro");
+    }
+
+    @Test
+    void alEntrarSeMuestraElUltimoCerradoMientrasElActivoNoTengaFecha() {
+        ResultadoPublicoSnapshotDTO s = new ResultadoPublicoSnapshotDTO();
+        java.util.List<Integer> cerrados = java.util.List.of(5, 1);
+        assertEquals(Integer.valueOf(5), ResultadosPublicosCacheService.procesoInicial(s, cerrados, AHORA), "sin activo");
+        assertNull(ResultadosPublicosCacheService.procesoInicial(s, java.util.List.of(), AHORA));
+        ec.com.antenasur.model.tec.ProcesoElectoral activo = new ec.com.antenasur.model.tec.ProcesoElectoral();
+        activo.setId(9);
+        s.setProcesoActivo(activo);
+        assertEquals(Integer.valueOf(5), ResultadosPublicosCacheService.procesoInicial(s, cerrados, AHORA), "sin fecha");
+        assertEquals(Integer.valueOf(9), ResultadosPublicosCacheService.procesoInicial(s, java.util.List.of(), AHORA));
+        s.setFinSufragio(new Date(20_000L));
+        assertEquals(Integer.valueOf(9), ResultadosPublicosCacheService.procesoInicial(s, cerrados, AHORA), "programado");
     }
 
     @Test

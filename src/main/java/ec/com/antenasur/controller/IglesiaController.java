@@ -50,6 +50,9 @@ public class IglesiaController implements Serializable {
     private static final long serialVersionUID = 1L;
 
     @Inject
+    private NotificadorAcceso notificadorAcceso;
+
+    @Inject
     private LoginBean loginBean;
 
     @Inject
@@ -623,6 +626,23 @@ public class IglesiaController implements Serializable {
             refrescarLista();
             administradorActual = usuarioService.obtenerAdminDeIglesia(iglesiaId);
             JsfUtil.addSuccessMessageFromBundle("iglesias.admin.mensaje.exito");
+            boolean enviado = false;
+            try {
+                enviado = notificadorAcceso.notificar(resultado.getUsuario().getId(),
+                        resultado.getUsuario().getUsername(), resultado.getUsuario().getCorreo(),
+                        candidatoAdministrador.getPersona().getNombres(),
+                        "Asignación como administrador de iglesia",
+                        "<p>Se le ha asignado como administrador de la iglesia <strong>"
+                                + NotificadorAcceso.html(iglesiaAdministradorSeleccionada.getNombre())
+                                + "</strong> en el Sistema Electoral.</p>").enviado();
+            } catch (Exception e) {
+                log.warn("No se pudo enviar el acceso al administrador de la iglesia {}", iglesiaId, e);
+            }
+            if (enviado) {
+                JsfUtil.addInfoMessageFromBundle("acceso.correo.enviado", resultado.getUsuario().getCorreo());
+            } else {
+                JsfUtil.addWarningMessageFromBundle("acceso.correo.fallido", resultado.getUsuario().getCorreo());
+            }
             PrimeFaces.current().ajax().addCallbackParam("assignmentSuccess", true);
         } catch (NegocioException e) {
             rechazarConMensaje(JsfUtil.getMessage(e.getMessage()));

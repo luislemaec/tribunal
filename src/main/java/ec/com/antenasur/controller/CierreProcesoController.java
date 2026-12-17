@@ -13,10 +13,14 @@ import jakarta.inject.Inject;
 import jakarta.inject.Named;
 
 import ec.com.antenasur.dto.CierreProcesoDTO;
-import ec.com.antenasur.dto.CierreProcesoDTO.Bloqueo;
+import ec.com.antenasur.dto.ListaCierreDTO;
 import ec.com.antenasur.dto.MesaCierreDTO;
+import ec.com.antenasur.dto.PasoCierreDTO;
+import ec.com.antenasur.dto.PasoCierreDTO.Paso;
+import ec.com.antenasur.dto.ResultadoFinalDTO;
 import ec.com.antenasur.exception.NegocioException;
 import ec.com.antenasur.model.tec.Documentos;
+import ec.com.antenasur.model.tec.ProcesoElectoral;
 import ec.com.antenasur.service.tec.CierreProcesoService;
 import ec.com.antenasur.service.tec.ResultadosPublicosCacheService;
 import ec.com.antenasur.util.JsfUtil;
@@ -56,6 +60,14 @@ public class CierreProcesoController implements Serializable {
     @Getter
     private CierreProcesoDTO estado;
 
+    /** Recorrido del cierre; se recalcula con el estado. */
+    @Getter
+    private List<PasoCierreDTO> pasos = new ArrayList<>();
+
+    /** Pestaña abierta: al entrar, la del paso actual. */
+    @Getter @Setter
+    private int pestana;
+
     @Getter
     private MesaCierreDTO mesaSeleccionada;
 
@@ -81,6 +93,16 @@ public class CierreProcesoController implements Serializable {
     @Getter @Setter
     private String baseReglamentaria;
 
+    /** Procesos cerrados anteriores: solo consulta. */
+    @Getter
+    private List<ProcesoElectoral> anteriores = new ArrayList<>();
+
+    @Getter @Setter
+    private Integer anteriorId;
+
+    @Getter
+    private ResultadoFinalDTO anterior;
+
     @PostConstruct
     public void init() {
         var externo = FacesContext.getCurrentInstance().getExternalContext();
@@ -88,12 +110,39 @@ public class CierreProcesoController implements Serializable {
         autorizado = tribunal || externo.isUserInRole("SITEC-Administrador");
         if (autorizado) {
             cargar();
+            abrirPasoActual();
+            try {
+                anteriores = cierreProcesoService.listarAnteriores();
+            } catch (Exception e) {
+                log.error("ERROR AL LISTAR LOS PROCESOS ANTERIORES", e);
+            }
         }
+    }
+
+    public void consultarAnterior() {
+        anterior = null;
+        if (anteriorId == null) {
+            return;
+        }
+        try {
+            anterior = cierreProcesoService.consultarAnterior(anteriorId);
+        } catch (NegocioException e) {
+            JsfUtil.addErrorMessage(e.getMessage());
+        } catch (Exception e) {
+            log.error("ERROR AL CONSULTAR EL PROCESO ANTERIOR", e);
+            JsfUtil.addErrorMessageFromBundle("cierre.error.anterior");
+        }
+    }
+
+    private void abrirPasoActual() {
+        PasoCierreDTO actual = getPasoActual();
+        pestana = actual != null ? actual.getPaso().getPestana() : Paso.ACTAS.getPestana();
     }
 
     public void cargar() {
         try {
             estado = cierreProcesoService.consultar();
+            pasos = estado == null ? new ArrayList<>() : PasoCierreDTO.de(estado);
             if (estado != null && estado.isEmpate()) {
                 listaEmpateId = estado.getListaProclamadaId();
                 resolucionEmpate = estado.getResolucionEmpate();
@@ -112,22 +161,43 @@ public class CierreProcesoController implements Serializable {
         return CierreProcesoService.MOTIVO_OTRO.equals(motivoMesa);
     }
 
-    /** Textos de lo que impide cerrar. */
-    public List<String> getBloqueos() {
-        List<String> textos = new ArrayList<>();
-        if (estado == null) {
-            return textos;
-        }
-        for (Bloqueo bloqueo : estado.getBloqueos()) {
-            switch (bloqueo) {
-                case MESAS_PENDIENTES -> textos.add(JsfUtil.getMessage("cierre.bloqueo.mesas", estado.getMesasPendientes()));
-                case SIN_VOTOS -> textos.add(JsfUtil.getMessage("cierre.bloqueo.votos"));
-                case EMPATE_SIN_RESOLVER -> textos.add(JsfUtil.getMessage("cierre.bloqueo.empate"));
-                case FIRMANTES_INCOMPLETOS -> textos.add(JsfUtil.getMessage("cierre.bloqueo.firmantes"));
-                case PROCESO_CERRADO -> { }
+    /** Primer paso sin completar; null si el cierre ya terminó. */
+    public PasoCierreDTO getPasoActual() {
+        return pasos.stream().filter(PasoCierreDTO::isActual).findFirst().orElse(null);
+    }
+
+    /** Situación de un paso en una línea, debajo de su nombre. */
+    public String detallePaso(PasoCierreDTO paso) {
+        return switch (paso.getPaso()) {
+            case MESAS -> estado.getTotalMesas() == 0 ? JsfUtil.getMessage("cierre.paso.MESAS.vacio")
+                    : JsfUtil.getMessage("cierre.paso.MESAS.avance", estado.getMesasResueltas(), estado.getTotalMesas());
+            case RESULTADOS -> {
+                ListaCierreDTO lista = estado.getListaProclamada();
+                yield lista != null ? lista.getEtiqueta()
+                        : JsfUtil.getMessage(estado.isEmpate() ? "cierre.paso.RESULTADOS.empate" : "cierre.paso.RESULTADOS.vacio");
             }
+            case FIRMANTES -> JsfUtil.getMessage(estado.isFaltanFirmantes() ? "cierre.paso.FIRMANTES.faltan"
+                    : "cierre.paso.FIRMANTES.completos");
+            case CIERRE -> JsfUtil.getMessage(estado.isCerrado() ? "cierre.paso.CIERRE.cerrado" : "cierre.paso.CIERRE.abierto");
+            case ACTAS -> JsfUtil.getMessage("cierre.paso.ACTAS.avance", estado.getActasFirmadas());
+        };
+    }
+
+    /** Qué hay que hacer ahora, en una frase. */
+    public String getIndicacion() {
+        PasoCierreDTO actual = getPasoActual();
+        if (actual == null) {
+            return JsfUtil.getMessage("cierre.siguiente.completo");
         }
-        return textos;
+        return switch (actual.getPaso()) {
+            case MESAS -> estado.getTotalMesas() == 0 ? JsfUtil.getMessage("cierre.mesas.sinMesas")
+                    : JsfUtil.getMessage("cierre.bloqueo.mesas", estado.getMesasPendientes());
+            case RESULTADOS -> JsfUtil.getMessage(estado.isEmpate() ? "cierre.bloqueo.empate" : "cierre.bloqueo.votos");
+            case FIRMANTES -> JsfUtil.getMessage("cierre.bloqueo.firmantes");
+            case CIERRE -> JsfUtil.getMessage(tribunal ? "cierre.siguiente.cerrar" : "cierre.listo");
+            case ACTAS -> JsfUtil.getMessage(estado.isActasDisponibles() ? "cierre.actas.firmadas.detalle"
+                    : "cierre.actas.noDisponibles");
+        };
     }
 
     public String etiquetaEstado(MesaCierreDTO mesa) {
@@ -177,6 +247,7 @@ public class CierreProcesoController implements Serializable {
                 "cierre.ok.cerrado", "procesoCerrado", true);
         if (estado != null && estado.isCerrado()) {
             motivoCierre = null;
+            abrirPasoActual();
         }
     }
 
@@ -185,6 +256,7 @@ public class CierreProcesoController implements Serializable {
                 "cierre.ok.reabierto", "procesoReabierto", true);
         if (estado != null && !estado.isCerrado()) {
             motivoReapertura = null;
+            abrirPasoActual();
         }
     }
 
@@ -207,8 +279,17 @@ public class CierreProcesoController implements Serializable {
 
     /** Descarga un acta vigente del cierre (botón no ajax con p:fileDownload). */
     public StreamedContent descargarActa(Integer documentoId) {
+        return descargar(() -> cierreProcesoService.obtenerActa(documentoId));
+    }
+
+    /** Descarga un acta del proceso anterior consultado. */
+    public StreamedContent descargarActaAnterior(Integer documentoId) {
+        return descargar(() -> cierreProcesoService.obtenerActaAnterior(anteriorId, documentoId));
+    }
+
+    private StreamedContent descargar(java.util.function.Supplier<Documentos> consulta) {
         try {
-            Documentos documento = cierreProcesoService.obtenerActa(documentoId);
+            Documentos documento = consulta.get();
             byte[] contenido;
             try (InputStream entrada = RepositorioDocumentos.abrirLectura(documento.getPath())) {
                 contenido = entrada.readAllBytes();

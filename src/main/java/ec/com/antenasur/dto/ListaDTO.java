@@ -20,6 +20,7 @@ public class ListaDTO implements Serializable {
     private String slogan;
     private String numero;
     private Boolean estado;
+    private Integer procesoId;
 
     public static ListaDTO fromEntity(Lista l) {
         if (l == null) {
@@ -31,6 +32,7 @@ public class ListaDTO implements Serializable {
         dto.setSlogan(l.getSlogan());
         dto.setNumero(l.getNumero());
         dto.setEstado(l.getEstado());
+        dto.setProcesoId(l.getProcesoId());
         return dto;
     }
 
@@ -40,6 +42,7 @@ public class ListaDTO implements Serializable {
         l.setNombre(this.nombre);
         l.setSlogan(this.slogan);
         l.setNumero(this.numero);
+        l.setProcesoId(this.procesoId);
         l.setEstado(this.estado != null ? this.estado : Boolean.TRUE);
         return l;
     }

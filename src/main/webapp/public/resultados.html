@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Resultados oficiales del proceso electoral activo: qué lista va ganando, votos por lista y resultados por mesa validada.">
+    <meta name="description" content="Resultados oficiales de los procesos electorales: qué lista va ganando, votos por lista y resultados por mesa validada.">
     <meta name="color-scheme" content="light dark">
     <title>Resultados electorales</title>
     <link rel="shortcut icon" href="assets/img/favicon.ico">
@@ -26,12 +26,16 @@
             <div class="intro-text">
                 <span class="eyebrow">Información oficial</span>
                 <h1>Resultados electorales</h1>
-                <p>Resultados del proceso electoral activo. Solo se cuentan las mesas cuya acta ya fue validada por el Tribunal.</p>
+                <p>Resultados del proceso electoral elegido. Solo se cuentan las mesas cuya acta ya fue validada por el Tribunal.</p>
             </div>
             <dl class="intro-meta">
                 <div>
                     <dt>Proceso electoral</dt>
                     <dd id="processName" class="process-name">Cargando…</dd>
+                </div>
+                <div id="processPicker" class="field hidden">
+                    <label for="processSelect">Consultar otro proceso</label>
+                    <select id="processSelect"></select>
                 </div>
                 <div>
                     <dt>Última actualización</dt>
@@ -67,6 +71,7 @@
             </div>
             <p id="countdownSchedule" class="countdown-schedule"></p>
             <p id="countdownPending" class="countdown-schedule hidden">La fecha de la votación aún no ha sido programada. Vuelva a consultar más adelante.</p>
+            <button id="previousResultsButton" class="button button-ghost hidden" type="button"></button>
         </section>
 
         <div id="resultsContent" class="hidden">

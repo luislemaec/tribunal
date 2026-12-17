@@ -74,6 +74,7 @@ class NotificacionesPushTest {
             public ProcesoElectoral getActivo() {
                 ProcesoElectoral p = new ProcesoElectoral();
                 p.setId(5);
+                p.setEstadoProceso(ec.com.antenasur.enums.EstadoProceso.EN_CURSO);
                 return p;
             }
         });

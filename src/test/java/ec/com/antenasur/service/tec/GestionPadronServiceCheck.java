@@ -27,6 +27,7 @@ public class GestionPadronServiceCheck {
         boolean[] cronogramaAbierto = {true};
         inyectar(service, "cronogramaService", new CronogramaService() {
             @Override public boolean permite(ec.com.antenasur.enums.OperacionCronograma operacion) { return cronogramaAbierto[0]; }
+            @Override public boolean enPreparacion() { return false; }
         });
         // Bitácora simulada: registra la actividad de cada operación del padrón.
         List<String> bitacora = new java.util.ArrayList<>();
@@ -75,6 +76,9 @@ public class GestionPadronServiceCheck {
         cronogramaAbierto[0] = false;
         rechaza(() -> service.retirar(1, 10, 20, List.of(1)), "cronograma cerrado");
         cronogramaAbierto[0] = true;
+        repo.proceso.setEstadoPadron(ec.com.antenasur.enums.EstadoPadron.DEFINITIVO);
+        rechaza(() -> service.retirar(1, 10, 20, List.of(1)), "padron definitivo");
+        repo.proceso.setEstadoPadron(ec.com.antenasur.enums.EstadoPadron.PRELIMINAR);
         repo.proceso.setActivo(false);
         rechaza(() -> service.retirar(1, 10, 20, List.of(1)), "proceso inactivo");
         // Bitácora: una entrada por operación exitosa (ninguna por las rechazadas), con su resumen.
@@ -107,7 +111,7 @@ public class GestionPadronServiceCheck {
             proceso.setId(1); proceso.setActivo(true);
             Geograp parroquia = new Geograp(); parroquia.setId(40);
             Recinto recinto = new Recinto(); recinto.setId(10); recinto.setUbicacion(parroquia);
-            mesa.setId(20); mesa.setRecinto(recinto);
+            mesa.setId(20); mesa.setProcesoId(1); mesa.setRecinto(recinto);
             Iglesia iglesia = new Iglesia(); iglesia.setId(30); iglesia.setUbicacion(parroquia);
             for (int i = 1; i <= 4; i++) {
                 Persona persona = new Persona(); persona.setId(i);
@@ -115,6 +119,8 @@ public class GestionPadronServiceCheck {
             }
         }
         @Override public ProcesoElectoral bloquearProceso(Integer id) { return id == 1 ? proceso : null; }
+        @Override public ec.com.antenasur.enums.EstadoPadron estadoPadron(Integer id) { return proceso.getEstadoPadron(); }
+        @Override public int darDeBajaDocumentosDelPadron(Integer p, Integer m) { return 0; }
         @Override public List<Integer> habilitadosPendientes(Integer iglesia, Integer mesa, Integer proceso) {
             return miembros.stream().filter(ip -> ip.getHabilitadoPadron() && ip.getIglesia().getId().equals(iglesia))
                     .filter(ip -> registros.stream().noneMatch(p -> p.getEstado()

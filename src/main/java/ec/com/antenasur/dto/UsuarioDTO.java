@@ -39,8 +39,7 @@ public class UsuarioDTO implements Serializable {
     private Boolean reactivado;
     /**
      * Aviso informativo, no bloqueante: el nombre de acceso guardado no coincide con el
-     * documento de la persona. La contraseña de restablecimiento se deriva del nombre de
-     * acceso, así que en esos casos no será la cédula.
+     * documento de la persona: se ingresa con el nombre de acceso, no con la cédula.
      */
     private Boolean usuarioDistintoCedula;
 
@@ -52,6 +51,16 @@ public class UsuarioDTO implements Serializable {
     /** Iglesia asociada (solo aplica al rol IglesiaAdmin). Null = usuario global. */
     private Integer iglesiaId;
     private String iglesiaNombre;
+
+    /** El correo es la propia cédula (0600000000@...): suele ser inventado y el enlace llegaría a un extraño. */
+    public boolean isCorreoEsCedula() {
+        return correoEsCedula(correo, username) || correoEsCedula(correo, personaDocumento);
+    }
+
+    public static boolean correoEsCedula(String correo, String cedula) {
+        return correo != null && cedula != null && cedula.trim().matches("\\d{10}")
+                && correo.trim().startsWith(cedula.trim() + "@");
+    }
 
     public static UsuarioDTO fromEntity(Usuario u) {
         if (u == null) {

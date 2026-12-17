@@ -750,6 +750,9 @@ public class EscrutinioService extends AbstractService<Escrutinio, Integer, Escr
         if (existente != null) {
             return existente;
         }
+        if (!mesa.esDelProceso(proceso.getId())) {
+            throw new NegocioException(ec.com.antenasur.util.Constantes.getMensaje("mesas.mensaje.otroProceso"));
+        }
         EscrutinioCabecera nuevo = new EscrutinioCabecera();
         nuevo.setMesa(mesa);
         nuevo.setProceso(proceso);

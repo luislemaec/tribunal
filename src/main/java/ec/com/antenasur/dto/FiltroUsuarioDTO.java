@@ -18,4 +18,6 @@ public class FiltroUsuarioDTO implements Serializable {
     private String iglesiaNombre;
     /** Cuando es true, la consulta muestra únicamente usuarios dados de baja. */
     private Boolean soloDadosBaja = false;
+    /** Cuando es true, solo cuentas cuyo correo es la propia cédula ({@link UsuarioDTO#isCorreoEsCedula()}). */
+    private Boolean soloCorreoPorVerificar = false;
 }

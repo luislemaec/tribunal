@@ -34,6 +34,9 @@ public class ListaService extends AbstractService<Lista, Integer, ListaFacade> {
     @Inject
     private ProcesoElectoralFacade procesoElectoralFacade;
 
+    @Inject
+    private ProcesoElectoralService procesoElectoralService;
+
     @Resource
     private SessionContext sessionContext;
 
@@ -47,22 +50,23 @@ public class ListaService extends AbstractService<Lista, Integer, ListaFacade> {
         return ListaDTO.fromEntity(listaFacade.find(id));
     }
 
+    /** Listas vigentes del proceso activo. Las de otros procesos no se mezclan. */
     public List<ListaDTO> listarDTOs() {
-        List<ListaDTO> resultado = new ArrayList<>();
-        List<Lista> listas = listaFacade.findAll();
-        if (listas == null) return resultado;
-        for (Lista l : listas) resultado.add(ListaDTO.fromEntity(l));
-        return resultado;
+        return mapear(listaFacade.listarPorProceso(procesoActivoId()));
     }
 
-    public List<ListaDTO> buscarPaginado(String termino, boolean incluirInactivas,
+    public List<Lista> listarPorProceso(Integer procesoId) {
+        return listaFacade.listarPorProceso(procesoId);
+    }
+
+    public List<ListaDTO> buscarPaginado(Integer procesoId, String termino, boolean incluirInactivas,
             int inicio, int limite, String campoOrden, boolean ascendente) {
-        return mapear(listaFacade.buscarPaginado(termino, incluirInactivas,
+        return mapear(listaFacade.buscarPaginado(procesoId, termino, incluirInactivas,
                 inicio, limite, campoOrden, ascendente));
     }
 
-    public int contar(String termino, boolean incluirInactivas) {
-        return listaFacade.contar(termino, incluirInactivas);
+    public int contar(Integer procesoId, String termino, boolean incluirInactivas) {
+        return listaFacade.contar(procesoId, termino, incluirInactivas);
     }
 
     @RequiereProcesoAbierto
@@ -77,7 +81,7 @@ public class ListaService extends AbstractService<Lista, Integer, ListaFacade> {
         }
         validarProceso(procesoId);
         normalizarYValidar(dto);
-        List<Lista> coincidencias = listaFacade.buscarPorNombreONumeroIncluyendoInactivas(
+        List<Lista> coincidencias = listaFacade.buscarPorNombreONumeroIncluyendoInactivas(procesoId,
                 dto.getNombre(), dto.getNumero());
         if (dto.getId() == null) {
             Lista inactiva = null;
@@ -96,6 +100,7 @@ public class ListaService extends AbstractService<Lista, Integer, ListaFacade> {
                 sincronizarDespuesDePersistir(persistida, procesoId);
                 return ListaDTO.fromEntity(persistida);
             }
+            dto.setProcesoId(procesoId);
             Lista persistida = listaFacade.create(dto.toEntity());
             sincronizarDespuesDePersistir(persistida, procesoId);
             return ListaDTO.fromEntity(persistida);
@@ -104,6 +109,7 @@ public class ListaService extends AbstractService<Lista, Integer, ListaFacade> {
         if (actual == null) {
             throw new NegocioException("La lista seleccionada ya no está disponible.");
         }
+        validarPertenencia(actual, procesoId);
         for (Lista coincidencia : coincidencias) {
             if (!actual.getId().equals(coincidencia.getId()) && Boolean.TRUE.equals(coincidencia.getEstado())) {
                 throw new NegocioException("Ya existe una lista activa con el mismo nombre o número.");
@@ -120,6 +126,7 @@ public class ListaService extends AbstractService<Lista, Integer, ListaFacade> {
         if (id == null) return null;
         Lista l = listaFacade.find(id);
         if (l == null) return null;
+        procesoElectoralService.exigirEditable(l.getProcesoId());
         if (candidatoFacade.contarActivosPorLista(id) > 0) {
             throw new NegocioException("No se puede dar de baja la lista porque tiene candidatos activos.");
         }
@@ -145,11 +152,12 @@ public class ListaService extends AbstractService<Lista, Integer, ListaFacade> {
         if (lista == null) {
             throw new NegocioException("La lista seleccionada no existe.");
         }
+        validarPertenencia(lista, procesoId);
         if (Boolean.TRUE.equals(lista.getEstado())) {
             sincronizarDespuesDePersistir(lista, procesoId);
             return ListaDTO.fromEntity(lista);
         }
-        for (Lista coincidencia : listaFacade.buscarPorNombreONumeroIncluyendoInactivas(
+        for (Lista coincidencia : listaFacade.buscarPorNombreONumeroIncluyendoInactivas(procesoId,
                 lista.getNombre(), lista.getNumero())) {
             if (!lista.getId().equals(coincidencia.getId()) && Boolean.TRUE.equals(coincidencia.getEstado())) {
                 throw new NegocioException("No se puede reactivar: ya existe una lista activa con el mismo nombre o número.");
@@ -188,7 +196,6 @@ public class ListaService extends AbstractService<Lista, Integer, ListaFacade> {
 
     private void sincronizarDespuesDePersistir(Lista lista, Integer procesoId) {
         try {
-            categoriaVotoService.actualizarCategoriasLista(lista);
             categoriaVotoService.sincronizarLista(lista, procesoId);
         } catch (RuntimeException e) {
             marcarRollback();
@@ -204,6 +211,14 @@ public class ListaService extends AbstractService<Lista, Integer, ListaFacade> {
     private void validarProceso(Integer procesoId) {
         if (procesoId == null || procesoElectoralFacade.find(procesoId) == null) {
             throw new NegocioException(Constantes.getMensaje("form.candidatos.lista.error.proceso"));
+        }
+        procesoElectoralService.exigirEditable(procesoId);
+    }
+
+    /** La lista nunca cambia de proceso ni se edita desde otro. */
+    private void validarPertenencia(Lista lista, Integer procesoId) {
+        if (!procesoId.equals(lista.getProcesoId())) {
+            throw new NegocioException(Constantes.getMensaje("form.candidatos.lista.error.otroProceso"));
         }
     }
 

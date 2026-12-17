@@ -36,19 +36,4 @@ public class RecintoBean implements Serializable {
         }
     }
 
-    public Recinto recintosPorId(Integer idRecinto) {
-        try {
-            return recintoService.find(idRecinto);
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    public int totalRecintos() {
-        try {
-            return recintoService.count();
-        } catch (Exception e) {
-            return 0;
-        }
-    }
 }

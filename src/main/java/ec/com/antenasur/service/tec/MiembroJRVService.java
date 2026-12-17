@@ -338,6 +338,9 @@ public class MiembroJRVService extends AbstractService<MiembroJRV, Integer, Miem
         if (iglesiaPersona == null || mesa == null || proceso == null || cargo == null) {
             throw new NegocioException("No se pudo resolver la informacion requerida para designar el miembro.");
         }
+        if (!mesa.esDelProceso(procesoId)) {
+            throw new NegocioException(Constantes.getMensaje("mesas.mensaje.otroProceso"));
+        }
         MiembroJRV registroLogico = miembroJRVFacade.buscarPorMesaCargoProcesoIncluyeInactivos(
                 mesaId, cargoId, procesoId);
         boolean otraMesa = aceptaUsuario != null;
@@ -367,7 +370,7 @@ public class MiembroJRVService extends AbstractService<MiembroJRV, Integer, Miem
     }
 
     /** Resultado de completar la junta: datos para el correo al Presidente. */
-    public record ResultadoCompletar(MiembroJRVDTO presidente, String usuario, String correo, String nombres,
+    public record ResultadoCompletar(MiembroJRVDTO presidente, Integer usuarioId, String usuario, String correo, String nombres,
             String mesa, String recinto, String proceso, boolean cuentaNueva) implements java.io.Serializable {
     }
 
@@ -397,6 +400,9 @@ public class MiembroJRVService extends AbstractService<MiembroJRV, Integer, Miem
         if (mesa == null) {
             throw new NegocioException("No se pudo resolver la mesa seleccionada.");
         }
+        if (!mesa.esDelProceso(procesoId)) {
+            throw new NegocioException(Constantes.getMensaje("mesas.mensaje.otroProceso"));
+        }
         List<MiembroJRV> miembros = miembroJRVFacade.listarPorMesaProceso(mesaId, procesoId);
         validarJuntaCompleta(mesaId, procesoId);
 
@@ -416,7 +422,7 @@ public class MiembroJRVService extends AbstractService<MiembroJRV, Integer, Miem
         mesa.setResponsable(usuario.getUsername());
         mesaFacade.edit(mesa);
         ProcesoElectoral proceso = procesoElectoralFacade.find(procesoId);
-        return new ResultadoCompletar(MiembroJRVDTO.fromEntity(presidente), usuario.getUsername(), usuario.getCorreo(),
+        return new ResultadoCompletar(MiembroJRVDTO.fromEntity(presidente), usuario.getId(), usuario.getUsername(), usuario.getCorreo(),
                 (texto(personaPresidente.getNombres()) + " " + texto(personaPresidente.getApellidos())).trim(),
                 texto(mesa.getNombre()), mesa.getRecinto() != null ? texto(mesa.getRecinto().getNombre()) : "",
                 proceso != null ? texto(proceso.getNombre()) : "", !cuenta.isReutilizado());

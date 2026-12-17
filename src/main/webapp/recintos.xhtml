@@ -20,6 +20,17 @@
 
         <h:form id="frmRecintos">
 
+            <!-- Los recintos y las mesas son del proceso activo. Si aún no tiene, se ofrece copiarlos. -->
+            <p:outputPanel id="procesoRecintos" styleClass="mb-3">
+                <p:tag rendered="#{not empty recintoController.procesoActivo}" icon="pi pi-flag" severity="info"
+                       value="#{msg['recintos.proceso.etiqueta']}: #{recintoController.procesoActivo.nombre}"/>
+                <p:staticMessage rendered="#{empty recintoController.procesoActivo}" severity="warn" styleClass="w-full"
+                                 summary="#{msg['recintos.proceso.ninguno']}"/>
+                <p:staticMessage rendered="#{recintoController.procesoSinRecintos}" severity="info" styleClass="w-full mt-2"
+                                 summary="#{msg['recintos.proceso.vacio']}"
+                                 detail="#{recintoController.puedeCopiar ? msg['recintos.proceso.vacio.copiar'] : msg['recintos.proceso.vacio.registrar']}"/>
+            </p:outputPanel>
+
             <p:outputPanel id="resumenRecintos">
                 <div class="grid mb-3">
                     <div class="col-12 md:col-6 xl:col-3">
@@ -120,9 +131,14 @@
                                 <p class="text-500 mt-1 mb-0 text-sm">#{msg['recintos.ayuda.listado']}</p>
                             </div>
                             <div class="flex flex-wrap gap-2 justify-content-start md:justify-content-end">
+                                <p:commandButton value="#{msg['recintos.copia.boton']}" icon="pi pi-copy" type="button"
+                                                 rendered="#{recintoController.puedeCopiar}"
+                                                 styleClass="tec-btn ui-button-outlined"
+                                                 onclick="PF('dlgCopiaRecintos').show()"/>
                                 <p:commandButton value="#{msg['recintos.boton.nuevo']}" icon="pi pi-plus"
                                                  styleClass="tec-btn ui-button-primary"
                                                  actionListener="#{recintoController.nuevaRecinto}"
+                                                 rendered="#{not recintoController.soloLectura}"
                                                  process="@this" partialSubmit="true"
                                                  update=":frmRecintos:dlgRecinto"
                                                  oncomplete="if (!args.validationFailed) PF('dlgRecinto').show()">
@@ -197,11 +213,13 @@
                             </p:column>
                             <!-- selectRow="false": pulsar una acción no cambia la fila seleccionada -->
                             <p:column headerText="#{msg['recintos.tabla.acciones']}" exportable="false"
+                                      rendered="#{not recintoController.soloLectura or recintoController.puedeVerHistorial}"
                                       styleClass="tec-col-actions" selectRow="false">
                                 <span class="tec-acciones">
                                     <p:commandButton icon="pi pi-pencil"
                                                      styleClass="rounded-button ui-button-flat ui-button-secondary"
                                                      title="#{msg['recintos.tooltip.editar']}"
+                                                     rendered="#{not recintoController.soloLectura}"
                                                      update=":frmRecintos:dlgRecinto"
                                                      oncomplete="if (!args.validationFailed) PF('dlgRecinto').show()"
                                                      process="@this" partialSubmit="true"
@@ -220,6 +238,7 @@
                                     <p:commandButton icon="pi pi-trash"
                                                      styleClass="rounded-button ui-button-flat ui-button-danger"
                                                      title="#{msg['recintos.tooltip.eliminar']}"
+                                                     rendered="#{not recintoController.soloLectura}"
                                                      action="#{recintoController.eliminarRecinto(recinto)}"
                                                      process="@this" partialSubmit="true"
                                                      update=":frmRecintos:tabsRecintos:tblRecintos :frmRecintos:tabsRecintos:pnlMesasRecinto :frmRecintos:resumenRecintos">
@@ -252,6 +271,7 @@
                                 <p:commandButton styleClass="tec-btn" id="btnNuevaMesa"
                                                  value="#{msg['recintos.mesas.boton.nuevo']}" icon="pi pi-plus"
                                                  actionListener="#{mesaController.nuevaMesaParaRecinto}"
+                                                 rendered="#{not recintoController.soloLectura}"
                                                  process="@this" partialSubmit="true" update=":frmRecintos:dlgMesa"
                                                  disabled="#{empty mesaController.recintoSeleccionado.id}"
                                                  oncomplete="if (!args.validationFailed) PF('dlgMesa').show()">
@@ -292,6 +312,7 @@
                                     <p:tag value="#{msg['recintos.estado.activo']}" severity="success" icon="pi pi-check-circle"/>
                                 </p:column>
                                 <p:column headerText="#{msg['recintos.mesas.tabla.acciones']}" exportable="false"
+                                          rendered="#{not recintoController.soloLectura}"
                                           styleClass="tec-col-actions">
                                     <span class="tec-acciones">
                                         <p:commandButton icon="pi pi-pencil"
@@ -320,6 +341,43 @@
                     </p:outputPanel>
                 </p:tab>
             </p:tabView>
+
+            <p:dialog styleClass="tec-dialog" id="dlgCopiaRecintos" header="#{msg['recintos.copia.titulo']}"
+                      modal="true" widgetVar="dlgCopiaRecintos" responsive="true" closeOnEscape="true"
+                      rendered="#{recintoController.puedeCopiar}">
+                <div class="field">
+                    <p:outputLabel for="origenCopia" value="#{msg['recintos.copia.proceso']}" styleClass="font-medium text-700 text-sm"/>
+                    <p:selectOneMenu id="origenCopia" value="#{recintoController.origenCopiaId}" autoWidth="false" styleClass="w-full">
+                        <f:selectItems value="#{recintoController.origenesCopia}" var="origen"
+                                       itemValue="#{origen.procesoId}" itemLabel="#{origen.nombre}"/>
+                        <p:ajax event="change" process="@this" update="pnlResumenCopia"/>
+                    </p:selectOneMenu>
+                </div>
+                <p:outputPanel id="pnlResumenCopia">
+                    <p class="text-800 font-medium mt-0 mb-2">
+                        <h:outputFormat value="#{msg['recintos.copia.resumen']}">
+                            <f:param value="#{recintoController.origenCopia.recintos}"/>
+                            <f:param value="#{recintoController.origenCopia.mesas}"/>
+                            <f:param value="#{recintoController.procesoActivo.nombre}"/>
+                        </h:outputFormat>
+                    </p>
+                </p:outputPanel>
+                <p class="text-600 text-sm mt-0 mb-0">#{msg['recintos.copia.detalle']}</p>
+                <f:facet name="footer">
+                    <div class="tec-filter-actions">
+                        <p:commandButton value="#{msg['recintos.boton.cancelar']}" icon="pi pi-times" type="button"
+                                         styleClass="tec-btn ui-button-outlined ui-button-secondary"
+                                         onclick="PF('dlgCopiaRecintos').hide()"/>
+                        <p:commandButton id="btnCopiarRecintos" value="#{msg['recintos.copia.confirmar']}" icon="pi pi-copy"
+                                         styleClass="tec-btn ui-button-primary" widgetVar="btnCopiarRecintos"
+                                         action="#{recintoController.copiarRecintos}"
+                                         process="@this origenCopia" partialSubmit="true"
+                                         update=":frmRecintos:procesoRecintos :frmRecintos:resumenRecintos :frmRecintos:canton :frmRecintos:parroquia :frmRecintos:tabsRecintos"
+                                         onstart="PF('btnCopiarRecintos').disable()"
+                                         oncomplete="PF('btnCopiarRecintos').enable(); if (!args.validationFailed) PF('dlgCopiaRecintos').hide()"/>
+                    </div>
+                </f:facet>
+            </p:dialog>
 
             <p:dialog styleClass="tec-dialog" id="dlgRecinto" header="#{empty recintoController.recintoSeleccionado.id ? msg['recintos.dialog.titulo.nuevo'] : msg['recintos.dialog.titulo.editar']}"
                       showEffect="fade" hideEffect="fade"

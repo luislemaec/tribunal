@@ -13,6 +13,7 @@ import org.primefaces.PrimeFaces;
 
 import ec.com.antenasur.bean.LoginBean;
 import ec.com.antenasur.dto.ListaDTO;
+import ec.com.antenasur.exception.NegocioException;
 import ec.com.antenasur.service.tec.ListaService;
 import ec.com.antenasur.util.JsfUtil;
 import lombok.Getter;
@@ -81,10 +82,15 @@ public class ListaController implements Serializable {
     }
 
     public void eliminarSeleccionado() {
-        if (listaSeleccionado != null && listaSeleccionado.getId() != null) {
-            listaService.eliminarPorId(listaSeleccionado.getId());
+        try {
+            if (listaSeleccionado != null && listaSeleccionado.getId() != null) {
+                listaService.eliminarPorId(listaSeleccionado.getId());
+            }
+            JsfUtil.addInfoMessage(MENSAJE_ELIMINA_OK);
+        } catch (NegocioException e) {
+            JsfUtil.addErrorMessage(e.getMessage());
         }
-        JsfUtil.addInfoMessage(MENSAJE_ELIMINA_OK);
+        listas = listaService.listarDTOs();
         PrimeFaces.current().ajax().update(FORMULARIO + ":" + TABLA, "msgs");
     }
 
@@ -101,6 +107,10 @@ public class ListaController implements Serializable {
                 listas = listaService.listarDTOs();
                 PrimeFaces.current().ajax().update("msgs", FORMULARIO);
             }
+        } catch (NegocioException e) {
+            JsfUtil.addErrorMessage(e.getMessage());
+            PrimeFaces.current().ajax().update("msgs");
+            return;
         } catch (Exception e) {
             log.error("ERROR AL GUARDAR LISTA", e);
         }
@@ -110,13 +120,18 @@ public class ListaController implements Serializable {
 
     public void eliminarSeleccionados() {
         int eliminados = 0;
-        if (listasSeleccionadas != null) {
-            for (ListaDTO item : listasSeleccionadas) {
-                if (item.getId() != null && listaService.eliminarPorId(item.getId()) != null) {
-                    eliminados++;
+        try {
+            if (listasSeleccionadas != null) {
+                for (ListaDTO item : listasSeleccionadas) {
+                    if (item.getId() != null && listaService.eliminarPorId(item.getId()) != null) {
+                        eliminados++;
+                    }
                 }
             }
+        } catch (NegocioException e) {
+            JsfUtil.addErrorMessage(e.getMessage());
         }
+        listas = listaService.listarDTOs();
         JsfUtil.addInfoMessage(eliminados + " " + MENSAJE_ELIMINA_OK);
         PrimeFaces.current().ajax().update(FORMULARIO + ":" + TABLA, "msgs");
     }

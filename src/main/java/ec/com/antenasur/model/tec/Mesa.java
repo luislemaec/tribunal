@@ -107,6 +107,17 @@ public class Mesa extends EntidadAuditable implements Serializable {
     @Transient
     private Boolean tieneDocumentos;
 
+    /** Proceso electoral dueño. No cambia: cada proceso tiene sus propios recintos y mesas. */
+    @Setter
+    @Getter
+    @Column(name = "proce_id")
+    private Integer procesoId;
+
+    /** Padrón, JRV y escrutinio de un proceso solo se registran en sus propias mesas. */
+    public boolean esDelProceso(Integer proceso) {
+        return proceso != null && proceso.equals(procesoId);
+    }
+
     public Mesa() {
     }
 

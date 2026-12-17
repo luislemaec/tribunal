@@ -51,10 +51,18 @@ Los resultados se publican **desde el fin de la fase SUFRAGIO** del cronograma d
   El servidor reconstruye la caché solo cada 10 minutos (y en el acto al cerrar o reabrir) y el navegador
   puede reutilizar la respuesta 5 minutos (`max-age=300`; abierto, 15 s).
 
+### Procesos anteriores
+
+- Los procesos **cerrados** que ya no son el activo se siguen publicando: selector «Consultar otro proceso» y, en la
+  cuenta regresiva, el botón «Ver resultados de…». Un proceso que dejó de ser el activo sin cerrarse no se publica.
+- Al entrar se muestra el activo; mientras no tenga resultados ni fecha de votación programada, se muestra el último cerrado.
+- `resultados.json?proceso=ID` devuelve ese proceso con el mismo contrato (404 si no es el activo ni uno cerrado).
+
 Contrato de `resultados.json`:
 
 - `generatedAt`: hora en que se generaron los datos.
-- `hasActiveProcess`, `process.id`, `process.name`.
+- `hasActiveProcess`, `process.id`, `process.name` (el proceso consultado).
+- `processes[]`: `id`, `name`, `active`; los que se pueden consultar. `defaultProcessId`: el que se muestra al entrar.
 - `publication`: `available` (si ya se pueden mostrar resultados), `votingStart` y `votingEnd` (fase SUFRAGIO),
   `final` (proceso cerrado por el Tribunal: resultados finales) y `closedAt` (fecha de cierre; vacío si no está cerrado).
 - `finalResults`: `null` mientras el proceso esté abierto. Cerrado: `proclaimed` (`number`, `listName`,

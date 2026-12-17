@@ -736,7 +736,8 @@ public class IglesiaPersonaFacade extends AbstractFacade<IglesiaPersona, Integer
 		}
 		return new java.util.HashSet<>(getEntityManager().createQuery(
 				"SELECT DISTINCT ig.id FROM Padron p JOIN p.iglesiaPersona ip JOIN ip.iglesia ig JOIN p.proceso pr"
-						+ " WHERE p.estado = TRUE AND pr.estado = TRUE AND pr.activo = TRUE AND ig.id IN :ids",
+						+ " WHERE p.estado = TRUE AND pr.estado = TRUE AND pr.activo = TRUE"
+						+ " AND (pr.cerrado IS NULL OR pr.cerrado = FALSE) AND ig.id IN :ids",
 				Integer.class).setParameter("ids", iglesiaIds).getResultList());
 	}
 

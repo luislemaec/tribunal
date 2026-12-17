@@ -18,12 +18,21 @@
             <ui:param name="descripcion" value="#{msg['pagina.autoridades.descripcion']}"/>
             <ui:define name="contexto">
                 <div class="tec-page-header__aside">
-                    <p:tag value="#{empty tribunalController.periodoSeleccionado ? msg['form.autoridades.estado.sinProceso'] : tribunalController.periodoSeleccionado.nombre}" severity="#{empty tribunalController.periodoSeleccionado ? 'warning' : 'info'}" icon="pi pi-calendar"/>
+                    <p:tag id="tagProceso" value="#{empty tribunalController.periodoSeleccionado ? msg['form.autoridades.estado.sinProceso'] : tribunalController.periodoSeleccionado.nombre}" severity="#{empty tribunalController.periodoSeleccionado ? 'warning' : 'info'}" icon="pi pi-calendar"/>
                 </div>
             </ui:define>
         </ui:decorate>
 
         <h:form id="frmPeriodos">
+
+            <p:outputPanel id="avisoAutoridades">
+                <p:staticMessage severity="warn" styleClass="w-full mb-3" rendered="#{tribunalController.cargosPendientes gt 0}"
+                                 summary="#{msg['form.autoridades.aviso.pendientes']}"
+                                 detail="#{msg['form.autoridades.aviso.pendientes.detalle']} #{tribunalController.cargosPendientes}"/>
+                <p:staticMessage severity="info" styleClass="w-full mb-3"
+                                 rendered="#{not empty tribunalController.periodoSeleccionado and not tribunalController.procesoEditable}"
+                                 summary="#{msg['form.autoridades.aviso.consulta']}"/>
+            </p:outputPanel>
 
             <div class="surface-card shadow-1 border-round-lg p-3 md:p-4">
 
@@ -32,6 +41,16 @@
                         <h3 class="m-0 text-900 font-semibold text-xl">#{msg['form.autoridades.seccion.listado']}</h3>
                         <span class="text-500 text-sm">#{msg['form.autoridades.seccion.listado.detalle']}</span>
                     </div>
+                    <p:outputPanel styleClass="w-full sm:w-20rem" rendered="#{tribunalController.listaPeriodos.size() gt 1}">
+                        <p:outputLabel for="procesoAutoridades" value="#{msg['form.autoridades.table.proceso']}" styleClass="text-sm text-700"/>
+                        <p:selectOneMenu id="procesoAutoridades" value="#{tribunalController.procesoElegidoId}"
+                                         autoWidth="false" styleClass="w-full">
+                            <f:selectItems value="#{tribunalController.listaPeriodos}" var="pr"
+                                           itemLabel="#{pr.nombre}" itemValue="#{pr.id}"/>
+                            <p:ajax listener="#{tribunalController.seleccionarProceso}" process="@this"
+                                    update="tbtribunal avisoAutoridades :tagProceso"/>
+                        </p:selectOneMenu>
+                    </p:outputPanel>
                     <span class="tec-search-input w-full sm:w-20rem">
                         <i class="pi pi-search"/>
                         <p:inputText id="globalFilter" styleClass="w-full"

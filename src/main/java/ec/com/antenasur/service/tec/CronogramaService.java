@@ -12,6 +12,8 @@ import jakarta.ejb.Stateless;
 import jakarta.inject.Inject;
 
 import ec.com.antenasur.dto.CronogramaFaseDTO;
+import ec.com.antenasur.enums.EstadoPadron;
+import ec.com.antenasur.enums.EstadoProceso;
 import ec.com.antenasur.enums.FaseElectoral;
 import ec.com.antenasur.enums.OperacionCronograma;
 import ec.com.antenasur.facade.tec.CronogramaFaseFacade;
@@ -63,7 +65,7 @@ public class CronogramaService extends AbstractService<CronogramaFase, Integer, 
      */
     public CronogramaFaseDTO getFaseVigenteDelProcesoActivo() {
         ProcesoElectoral activo = procesoElectoralFacade.getActivo();
-        if (activo == null) return null;
+        if (activo == null || activo.getEstadoProceso() == EstadoProceso.EN_PREPARACION) return null;
         return CronogramaFaseDTO.fromEntity(
                 cronogramaFaseFacade.getVigentePorProceso(activo.getId()));
     }
@@ -79,7 +81,8 @@ public class CronogramaService extends AbstractService<CronogramaFase, Integer, 
      */
     private List<CronogramaFase> getFasesVigentesInternas() {
         ProcesoElectoral activo = procesoElectoralFacade.getActivo();
-        if (activo == null) {
+        // Las fases de un proceso En preparación no habilitan nada hasta convocarlo.
+        if (activo == null || activo.getEstadoProceso() == EstadoProceso.EN_PREPARACION) {
             return Collections.emptyList();
         }
         List<CronogramaFase> vigentes = cronogramaFaseFacade.getVigentesPorProceso(activo.getId());
@@ -169,8 +172,15 @@ public class CronogramaService extends AbstractService<CronogramaFase, Integer, 
      *
      * <p>Sin proceso activo o sin fase vigente devuelve {@code false}
      * (modo seguro: nada se edita fuera del cronograma).
+     *
+     * <p>Con el padrón Preliminar o Definitivo la fase ya no habilita la edición: las iglesias dejan
+     * de cambiar miembros y solo corrigen Administrador y Tribunal ({@link #exentoDeCronograma()}).
      */
     public boolean permiteEdicionPadron() {
+        ProcesoElectoral activo = procesoElectoralFacade.getActivo();
+        if (activo == null || activo.getEstadoPadron() != EstadoPadron.EN_ELABORACION) {
+            return false;
+        }
         for (CronogramaFase f : getFasesVigentesInternas()) {
             if (Boolean.TRUE.equals(f.getPermiteEdicion())) {
                 return true;
@@ -212,6 +222,12 @@ public class CronogramaService extends AbstractService<CronogramaFase, Integer, 
             }
         }
         return false;
+    }
+
+    /** El proceso activo todavía no se convoca. */
+    public boolean enPreparacion() {
+        ProcesoElectoral activo = procesoElectoralFacade.getActivo();
+        return activo != null && activo.getEstadoProceso() == EstadoProceso.EN_PREPARACION;
     }
 
     // ── Política de escritura según cronograma y rol ──────────────────────────

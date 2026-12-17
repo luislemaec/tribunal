@@ -202,6 +202,9 @@ public class ActaInscripcionService {
         if (estricto && (proceso == null || !Boolean.TRUE.equals(proceso.getActivo()))) {
             throw new NegocioException(mensaje("form.candidatos.acta.error.no.process"));
         }
+        if (estricto && !procesoId.equals(lista.getProcesoId())) {
+            throw new NegocioException(mensaje("form.candidatos.lista.error.otroProceso"));
+        }
         if (lista == null || proceso == null) {
             return new ContextoActa(lista, proceso, new ArrayList<>(), new ArrayList<>());
         }

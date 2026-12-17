@@ -60,7 +60,7 @@
                         <f:selectItem itemLabel="— Seleccione proceso —" itemValue="#{null}"/>
                         <f:selectItems value="#{cronogramaController.procesos}"
                                        var="p"
-                                       itemLabel="#{p.nombre} #{p.activo ? '(ACTIVO)' : ''}"
+                                       itemLabel="#{p.nombre} · #{cronogramaController.etiquetaEstado(p)} #{p.activo ? '(ACTIVO)' : ''}"
                                        itemValue="#{p.id}"/>
                         <p:ajax listener="#{cronogramaController.seleccionarProceso}"
                                 update="@form" resetValues="true"/>
@@ -159,6 +159,8 @@
                                value="ACTIVO" severity="success" icon="pi pi-check-circle"/>
                         <p:tag rendered="#{hayProceso and not proceso.activo}"
                                value="Inactivo" severity="secondary" icon="pi pi-ban"/>
+                        <p:tag rendered="#{hayProceso}" severity="info"
+                               value="#{cronogramaController.activoGuardado ? estadoProcesoBean.etiqueta : cronogramaController.etiquetaEstado(proceso)}"/>
                     </div>
                     <div class="flex gap-2">
                         <p:commandButton value="Nuevo proceso" icon="pi pi-plus"
@@ -170,15 +172,59 @@
                         <p:commandButton value="Guardar proceso" icon="pi pi-save"
                                          actionListener="#{cronogramaController.guardarProceso}"
                                          title="Guardar cambios del proceso seleccionado"
+                                         process="@this tabsProceso"
                                          styleClass="tec-btn"
                                          update="@form"/>
                     </div>
                 </div>
 
+                <!-- En preparación: requisitos para convocar. Se evalúan con lo guardado. -->
+                <h:panelGroup rendered="#{not empty cronogramaController.requisitos}" layout="block" styleClass="px-3 pt-3">
+                    <div class="flex align-items-start justify-content-between flex-wrap gap-3">
+                        <div>
+                            <span class="block font-semibold text-800 mb-2">#{msg['proceso.convocar.requisitos']}</span>
+                            <ul class="list-none p-0 m-0">
+                                <ui:repeat value="#{cronogramaController.requisitos}" var="r">
+                                    <li class="flex align-items-center gap-2 mb-1">
+                                        <i class="pi #{r.cumplido ? 'pi-check-circle tec-text-success' : 'pi-circle tec-text-warn'}" aria-hidden="true"/>
+                                        <span>#{msg['proceso.requisito.'.concat(r.clave)]}
+                                            <small class="text-500">(#{msg[r.cumplido ? 'proceso.requisito.cumplido' : 'proceso.requisito.pendiente']})</small></span>
+                                    </li>
+                                </ui:repeat>
+                            </ul>
+                        </div>
+                        <p:commandButton type="button" value="#{msg['proceso.convocar.boton']}" icon="pi pi-megaphone"
+                                         disabled="#{not cronogramaController.puedeConvocar}"
+                                         onclick="PF('dlgConvocar').show()" styleClass="tec-btn"/>
+                    </div>
+                </h:panelGroup>
+                <h:panelGroup rendered="#{cronogramaController.puedeVolverAPreparacion}" layout="block"
+                              styleClass="flex align-items-center flex-wrap gap-3 px-3 pt-3">
+                    <span class="text-600">#{msg['proceso.volver.ayuda']}</span>
+                    <p:commandButton type="button" value="#{msg['proceso.volver.boton']}" icon="pi pi-undo"
+                                     onclick="PF('dlgVolverPreparacion').show()"
+                                     styleClass="tec-btn ui-button-outlined ui-button-secondary"/>
+                </h:panelGroup>
+
+                <h:panelGroup rendered="#{cronogramaController.cargosTribunalPendientes gt 0}" layout="block"
+                              styleClass="flex align-items-center flex-wrap gap-3 px-3 pt-3">
+                    <p:staticMessage severity="warn" summary="#{msg['cronograma.sin.autoridades']}"/>
+                    <p:linkButton outcome="/autoridades" value="#{msg['cronograma.sin.autoridades.ir']}" icon="pi pi-users"
+                                  styleClass="tec-btn"/>
+                </h:panelGroup>
+                <h:panelGroup rendered="#{cronogramaController.sinRecintos}" layout="block"
+                              styleClass="flex align-items-center flex-wrap gap-3 px-3 pt-3">
+                    <p:staticMessage severity="info" summary="#{msg['cronograma.sin.recintos']}"/>
+                    <p:linkButton outcome="/recintos" value="#{msg['cronograma.sin.recintos.ir']}" icon="pi pi-map-marker"
+                                  styleClass="tec-btn ui-button-outlined"/>
+                </h:panelGroup>
+
                 <!-- Tabs del proceso -->
                 <!-- Sin dynamic ni cache="false" — los inputs de tabs no activos
                      deben permanecer en el DOM para enviarse en el submit. -->
-                <p:tabView styleClass="tabs-borderless">
+                <!-- «Guardar proceso» procesa solo estas pestañas: el diálogo de fase está en el
+                     mismo formulario y sus campos obligatorios impedirían guardar. -->
+                <p:tabView id="tabsProceso" styleClass="tabs-borderless">
 
                     <!-- TAB 3.1: Identificación -->
                     <p:tab title="Identificación" titleStyleClass="font-medium">
@@ -190,11 +236,15 @@
                                              value="#{proceso.nombre}"
                                              styleClass="w-full"
                                              maxlength="150" required="true"
+                                             requiredMessage="Escriba el nombre del proceso"
                                              placeholder="Ej: Elecciones 2026"/>
+                                <p:message for="nombre" display="text"/>
                             </div>
 
                             <div class="field col-12 md:col-3 flex align-items-end gap-2 pb-2">
-                                <p:selectBooleanCheckbox id="activo" value="#{proceso.activo}"/>
+                                <!-- El activo no se desmarca: deja de serlo al activar otro. -->
+                                <p:selectBooleanCheckbox id="activo" value="#{proceso.activo}"
+                                                         disabled="#{cronogramaController.activoGuardado}"/>
                                 <p:outputLabel for="activo" value="Marcar como ACTIVO"
                                                styleClass="font-medium cursor-pointer"/>
                             </div>
@@ -285,7 +335,8 @@
                                          actionListener="#{cronogramaController.cargarFasesDelProceso}"
                                          title="Recargar listado de fases"
                                          styleClass="ui-button-outlined ui-button-secondary"
-                                         update="@form"/>
+                                         process="@this"
+                                         update=":frmCronograma:panelFases"/>
 
                         <!-- Exportaciones (icono solamente, tooltip informativo) -->
                         <p:commandButton icon="pi pi-file-pdf"
@@ -708,6 +759,65 @@
 
             </p:dialog>
 
+        </h:form>
+
+        <h:form id="frmConvocar">
+            <p:dialog styleClass="tec-dialog tec-dialog--md" widgetVar="dlgConvocar" modal="true" responsive="true"
+                      resizable="false" header="#{msg['proceso.convocar.titulo']}">
+                <p class="mt-0">#{msg['proceso.convocar.consecuencia']}</p>
+                <p class="mb-0">#{msg['proceso.convocar.guardado']}</p>
+                <f:facet name="footer">
+                    <p:commandButton type="button" value="#{msg['btn.cancel']}" icon="pi pi-times"
+                                     onclick="PF('dlgConvocar').hide()"
+                                     styleClass="tec-btn ui-button-outlined ui-button-secondary"/>
+                    <p:commandButton value="#{msg['proceso.convocar.boton']}" icon="pi pi-megaphone" styleClass="tec-btn"
+                                     action="#{cronogramaController.convocar}" process="@this"
+                                     update=":frmCronograma :frmGlobal:growlGlobal"
+                                     oncomplete="PF('dlgConvocar').hide()"/>
+                </f:facet>
+            </p:dialog>
+        </h:form>
+
+        <h:form id="frmVolverPreparacion">
+            <p:dialog styleClass="tec-dialog tec-dialog--md" widgetVar="dlgVolverPreparacion" modal="true" responsive="true"
+                      resizable="false" header="#{msg['proceso.volver.titulo']}">
+                <div class="ui-fluid">
+                    <p class="mt-0">#{msg['proceso.volver.consecuencia']}</p>
+                    <p:outputLabel for="motivoPreparacion" value="#{msg['proceso.volver.motivo']}"/>
+                    <p:inputTextarea id="motivoPreparacion" value="#{cronogramaController.motivoPreparacion}"
+                                     rows="3" maxlength="150" autoResize="false"/>
+                </div>
+                <f:facet name="footer">
+                    <p:commandButton type="button" value="#{msg['btn.cancel']}" icon="pi pi-times"
+                                     onclick="PF('dlgVolverPreparacion').hide()"
+                                     styleClass="tec-btn ui-button-outlined ui-button-secondary"/>
+                    <p:commandButton value="#{msg['proceso.volver.boton']}" icon="pi pi-undo" styleClass="tec-btn"
+                                     action="#{cronogramaController.volverAPreparacion}" process="@form"
+                                     update=":frmCronograma :frmGlobal:growlGlobal"
+                                     oncomplete="if (args &amp;&amp; args.estadoCambiado) PF('dlgVolverPreparacion').hide()"/>
+                </f:facet>
+            </p:dialog>
+        </h:form>
+
+        <!-- Fuera del formulario principal: el primer envío ya dejó los datos en el controlador. -->
+        <h:form id="frmConfirmarActivacion">
+            <p:dialog styleClass="tec-dialog tec-dialog--md" widgetVar="dlgConfirmarActivacion" modal="true"
+                      resizable="false" header="#{msg['cronograma.activar.titulo']}">
+                <p:staticMessage severity="warn" styleClass="w-full mb-3"
+                                 summary="#{cronogramaController.procesoAbiertoActual} #{msg['cronograma.activar.abierto']}"/>
+                <p class="mt-0">#{msg['cronograma.activar.consecuencia']}</p>
+                <p class="mb-0">#{msg['cronograma.activar.recomendacion']}</p>
+                <f:facet name="footer">
+                    <p:commandButton type="button" value="#{msg['btn.cancel']}" icon="pi pi-times"
+                                     onclick="PF('dlgConfirmarActivacion').hide()"
+                                     styleClass="tec-btn ui-button-outlined ui-button-secondary"/>
+                    <p:commandButton value="#{msg['cronograma.activar.confirmar']}" icon="pi pi-exclamation-triangle"
+                                     styleClass="tec-btn ui-button-warning"
+                                     action="#{cronogramaController.confirmarGuardarProceso}"
+                                     process="@this" update=":frmCronograma"
+                                     oncomplete="PF('dlgConfirmarActivacion').hide()"/>
+                </f:facet>
+            </p:dialog>
         </h:form>
     </ui:define>
 </ui:composition>

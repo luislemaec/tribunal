@@ -237,6 +237,11 @@ main {
     font-size: 16px;
 }
 
+.field.hidden,
+.button.hidden {
+    display: none;
+}
+
 /* Proceso cerrado por el Tribunal: resultados finales. */
 .final-notice {
     display: flex;

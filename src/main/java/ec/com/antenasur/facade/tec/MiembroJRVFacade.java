@@ -224,6 +224,24 @@ public class MiembroJRVFacade extends AbstractFacade<MiembroJRV, Integer> {
         }
     }
 
+    /**
+     * Personas que presiden una junta completada del proceso: la mesa tiene como responsable la cuenta
+     * del Presidente (completarJunta la asigna y reabrir la junta la limpia).
+     */
+    public List<ec.com.antenasur.model.Persona> listarPresidentesDeJuntasCompletas(Integer procesoId) {
+        if (procesoId == null) {
+            return Collections.emptyList();
+        }
+        return super.getEntityManager().createQuery("SELECT DISTINCT per FROM MiembroJRV jrv"
+                + " JOIN jrv.mesa m JOIN jrv.proceso pro JOIN jrv.iglesiaPersona ip JOIN ip.persona per"
+                + " JOIN jrv.cargo car"
+                + " WHERE pro.id = :procesoId AND jrv.estado = TRUE AND m.estado = TRUE"
+                + " AND UPPER(TRIM(car.nombre)) IN ('PRESIDENTE', 'PRESIDENTE DE MESA')"
+                + " AND car.padre.nombre = 'CARGO AUTORIDADES MESA' AND car.estado = TRUE"
+                + " AND TRIM(m.responsable) = per.documento", ec.com.antenasur.model.Persona.class)
+                .setParameter("procesoId", procesoId).getResultList();
+    }
+
     public Set<Integer> listarIglesiaPersonaIdsDesignadas(Integer procesoId) {
         if (procesoId == null) {
             return Collections.emptySet();

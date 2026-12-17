@@ -39,6 +39,9 @@ public class CandidatoService extends AbstractService<Candidato, Integer, Candid
     private ProcesoElectoralFacade procesoElectoralFacade;
 
     @Inject
+    private ProcesoElectoralService procesoElectoralService;
+
+    @Inject
     private CatalogoGeneralFacade catalogoFacade;
 
     @Inject
@@ -223,6 +226,9 @@ public class CandidatoService extends AbstractService<Candidato, Integer, Candid
         if (actual == null) {
             throw new NegocioException("El candidato seleccionado ya no está disponible.");
         }
+        if (actual.getProceso() == null || !proceso.getId().equals(actual.getProceso().getId())) {
+            throw new NegocioException(Constantes.getMensaje("proceso.anterior.soloLectura"));
+        }
         if (registroLogico != null && !actual.getId().equals(registroLogico.getId())
                 && Boolean.TRUE.equals(registroLogico.getEstado())) {
             throw new NegocioException("El cargo ya tiene un candidato asignado en esta lista y proceso.");
@@ -243,6 +249,7 @@ public class CandidatoService extends AbstractService<Candidato, Integer, Candid
         if (c == null) {
             return null;
         }
+        procesoElectoralService.exigirEditable(c.getProceso() != null ? c.getProceso().getId() : null);
         return CandidatoDTO.fromEntity(candidatoFacade.delete(c));
     }
 
@@ -329,6 +336,10 @@ public class CandidatoService extends AbstractService<Candidato, Integer, Candid
         }
         if (proceso == null) {
             throw new NegocioException("No existe un proceso electoral activo para asignar candidatos.");
+        }
+        procesoElectoralService.exigirEditable(proceso.getId());
+        if (!proceso.getId().equals(lista.getProcesoId())) {
+            throw new NegocioException(Constantes.getMensaje("form.candidatos.lista.error.otroProceso"));
         }
         if (cargo == null || cargo.getPadre() == null
                 || !CARGO_PADRE_CANDIDATOS.equals(cargo.getPadre().getId())) {

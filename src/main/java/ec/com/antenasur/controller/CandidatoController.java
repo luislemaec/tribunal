@@ -462,7 +462,7 @@ public class CandidatoController implements Serializable {
                         ? null : sortBy.values().iterator().next();
                 String campo = orden != null ? orden.getField() : "nombre";
                 boolean ascendente = orden == null || orden.getOrder() != SortOrder.DESCENDING;
-                List<ListaDTO> pagina = listaService.buscarPaginado(filtroLista,
+                List<ListaDTO> pagina = listaService.buscarPaginado(procesoId(), filtroLista,
                         incluirListasInactivas, first, pageSize, campo, ascendente);
                 paginaActual.clear();
                 for (ListaDTO lista : pagina) {
@@ -475,7 +475,7 @@ public class CandidatoController implements Serializable {
 
             @Override
             public int count(Map<String, FilterMeta> filterBy) {
-                return listaService.contar(filtroLista, incluirListasInactivas);
+                return listaService.contar(procesoId(), filtroLista, incluirListasInactivas);
             }
 
             /**
@@ -508,6 +508,10 @@ public class CandidatoController implements Serializable {
         };
     }
 
+    private Integer procesoId() {
+        return procesoActivo != null ? procesoActivo.getId() : null;
+    }
+
     private void actualizarListasYDetalle() {
         PrimeFaces.current().ajax().update(TABS_ABSOLUTO + ":" + TABLA_LISTAS,
                 TABS_ABSOLUTO + ":panelDetalle", GROWL_GLOBAL);
@@ -523,6 +527,7 @@ public class CandidatoController implements Serializable {
         if (lista == null) {
             return null;
         }
-        return new ListaDTO(lista.getId(), lista.getNombre(), lista.getSlogan(), lista.getNumero(), lista.getEstado());
+        return new ListaDTO(lista.getId(), lista.getNombre(), lista.getSlogan(), lista.getNumero(), lista.getEstado(),
+                lista.getProcesoId());
     }
 }

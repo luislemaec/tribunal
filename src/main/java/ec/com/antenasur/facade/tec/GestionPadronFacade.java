@@ -11,9 +11,12 @@ import ec.com.antenasur.dto.FiltroPadronDTO;
 import ec.com.antenasur.dto.FilaPadronDTO;
 import ec.com.antenasur.dto.MesaPadronDTO;
 import ec.com.antenasur.dto.OpcionPadronDTO;
+import ec.com.antenasur.enums.EstadoPadron;
+import ec.com.antenasur.enums.TipoDocumentoMesa;
 import ec.com.antenasur.model.IglesiaPersona;
 import ec.com.antenasur.model.generic.AbstractFacade;
 import ec.com.antenasur.model.generic.EntidadBase;
+import ec.com.antenasur.model.tec.Documentos;
 import ec.com.antenasur.model.tec.Padron;
 import ec.com.antenasur.model.tec.ProcesoElectoral;
 
@@ -103,6 +106,7 @@ public class GestionPadronFacade extends AbstractFacade<Padron, Integer> {
     private Consulta mesas(FiltroPadronDTO f, Boolean conPadron) {
         Consulta c = geografia(f);
         c.where.append(" AND m.estado = TRUE AND r.estado = TRUE");
+        c.filtro("m.procesoId", "proceso", f.getProcesoId());
         c.filtro("m.id", "mesa", f.getMesaId());
         if (conPadron != null) {
             c.where.append(conPadron ? " AND EXISTS" : " AND NOT EXISTS").append(
@@ -151,24 +155,27 @@ public class GestionPadronFacade extends AbstractFacade<Padron, Integer> {
         return q.getResultList();
     }
 
-    /** Cantones de la provincia con al menos un recinto activo (mismo criterio que {@link #recintos}). */
-    public List<OpcionPadronDTO> cantonesConRecintos(Integer provincia) {
+    /** Cantones de la provincia con al menos un recinto activo del proceso (mismo criterio que {@link #recintos}). */
+    public List<OpcionPadronDTO> cantonesConRecintos(Integer provincia, Integer proceso) {
         return getEntityManager().createQuery("SELECT DISTINCT new ec.com.antenasur.dto.OpcionPadronDTO(ca.id,ca.name)"
                 + " FROM Recinto r JOIN r.ubicacion pa JOIN pa.geograp ca"
-                + " WHERE r.estado = TRUE AND ca.status = TRUE AND ca.geograp.id = :provincia ORDER BY ca.name", OpcionPadronDTO.class)
-                .setParameter("provincia", provincia).getResultList();
+                + " WHERE r.estado = TRUE AND r.procesoId = :proceso AND ca.status = TRUE AND ca.geograp.id = :provincia ORDER BY ca.name", OpcionPadronDTO.class)
+                .setParameter("provincia", provincia).setParameter("proceso", proceso).getResultList();
     }
 
-    /** Parroquias del cantón con al menos un recinto activo. */
-    public List<OpcionPadronDTO> parroquiasConRecintos(Integer canton) {
+    /** Parroquias del cantón con al menos un recinto activo del proceso. */
+    public List<OpcionPadronDTO> parroquiasConRecintos(Integer canton, Integer proceso) {
         return getEntityManager().createQuery("SELECT DISTINCT new ec.com.antenasur.dto.OpcionPadronDTO(pa.id,pa.name)"
                 + " FROM Recinto r JOIN r.ubicacion pa"
-                + " WHERE r.estado = TRUE AND pa.status = TRUE AND pa.geograp.id = :canton ORDER BY pa.name", OpcionPadronDTO.class)
-                .setParameter("canton", canton).getResultList();
+                + " WHERE r.estado = TRUE AND r.procesoId = :proceso AND pa.status = TRUE AND pa.geograp.id = :canton ORDER BY pa.name", OpcionPadronDTO.class)
+                .setParameter("canton", canton).setParameter("proceso", proceso).getResultList();
     }
 
+    /** Recintos activos del proceso del filtro; sin proceso no hay ninguno. */
     public List<OpcionPadronDTO> recintos(FiltroPadronDTO f) {
+        if (f.getProcesoId() == null) return List.of();
         Consulta c = geografia(f);
+        c.filtro("r.procesoId", "proceso", f.getProcesoId());
         return c.aplicar(getEntityManager().createQuery("SELECT new ec.com.antenasur.dto.OpcionPadronDTO(r.id,r.nombre)"
                 + " FROM Recinto r" + GEO + c.where + " AND r.estado = TRUE ORDER BY r.nombre", OpcionPadronDTO.class)).getResultList();
     }
@@ -305,6 +312,42 @@ public class GestionPadronFacade extends AbstractFacade<Padron, Integer> {
 
     public ProcesoElectoral bloquearProceso(Integer id) {
         return getEntityManager().find(ProcesoElectoral.class, id, LockModeType.PESSIMISTIC_WRITE);
+    }
+
+    /** Estado del padrón leído de la base (no del contexto): válido tras {@link #bloquearProceso}. */
+    public EstadoPadron estadoPadron(Integer proceso) {
+        return getEntityManager().createQuery("SELECT p.estadoPadron FROM ProcesoElectoral p WHERE p.id = :proceso",
+                EstadoPadron.class).setParameter("proceso", proceso).getSingleResult();
+    }
+
+    public long contarEmpadronados(Integer proceso) {
+        return getEntityManager().createQuery("SELECT COUNT(p.id) FROM Padron p WHERE p.estado = TRUE"
+                + " AND p.proceso.id = :proceso", Long.class).setParameter("proceso", proceso).getSingleResult();
+    }
+
+    /** Alguna mesa del proceso ya salió de PENDIENTE. */
+    public boolean procesoConEscrutinioIniciado(Integer proceso) {
+        return getEntityManager().createQuery("SELECT COUNT(e.id) FROM EscrutinioCabecera e WHERE e.estado = TRUE"
+                + " AND e.proceso.id = :proceso AND e.estadoEscrutinio <> :pendiente", Long.class)
+                .setParameter("proceso", proceso)
+                .setParameter("pendiente", ec.com.antenasur.enums.EstadoEscrutinio.PENDIENTE).getSingleResult() > 0;
+    }
+
+    /**
+     * Da de baja los documentos de la mesa que se emitieron con un padrón que acaba de cambiar (padrón de
+     * mesa, acta parcial y certificados): deben generarse de nuevo. El QR de un acta dada de baja deja de
+     * ser válido. Los archivos se conservan.
+     */
+    public int darDeBajaDocumentosDelPadron(Integer proceso, Integer mesa) {
+        List<Documentos> documentos = getEntityManager().createQuery("SELECT d FROM Documentos d"
+                + " WHERE d.estado = TRUE AND d.proceso.id = :proceso AND d.mesa.id = :mesa"
+                + " AND d.tipoDocumento.nombre IN :tipos", Documentos.class)
+                .setParameter("proceso", proceso).setParameter("mesa", mesa)
+                .setParameter("tipos", List.of(TipoDocumentoMesa.PADRON_MESA.getNombreTipo(),
+                        TipoDocumentoMesa.ACTA_PARCIAL.getNombreTipo(),
+                        TipoDocumentoMesa.CERTIFICADOS_VOTACION.getNombreTipo())).getResultList();
+        documentos.forEach(d -> d.setEstado(false));
+        return documentos.size();
     }
 
     public List<IglesiaPersona> miembros(List<Integer> ids) {

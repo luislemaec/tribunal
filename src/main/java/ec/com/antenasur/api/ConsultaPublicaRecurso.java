@@ -69,6 +69,10 @@ public class ConsultaPublicaRecurso {
         OffsetDateTime hasta = hasta(consulta.cierreConsulta());
         CacheControl cache = new CacheControl();
         cache.setMaxAge(60);
+        if (disponible(hasta, Instant.now()) && consulta.isSinPublicar()) {
+            return Response.ok(new Disponibilidad(false, null,
+                    Constantes.getMensaje("consultaLugar.sinPublicar.detalle"))).cacheControl(cache).build();
+        }
         return Response.ok(new Disponibilidad(disponible(hasta, Instant.now()),
                 hasta == null ? null : hasta.toString(), hasta == null ? null : mensajeCerrada(hasta)))
                 .cacheControl(cache).build();
@@ -106,6 +110,10 @@ public class ConsultaPublicaRecurso {
             return AutenticacionRecurso.error(Response.Status.INTERNAL_SERVER_ERROR, "ERROR_INTERNO",
                     Constantes.getMensaje("consultaLugar.mensaje.error"));
         }
+        if (resultado.estado() == ConsultaLugarVotacionService.Estado.ENCONTRADO && consulta.isPreliminar()) {
+            return Response.ok(new RespuestaLugarVotacion("ENCONTRADO",
+                    Constantes.getMensaje("consultaLugar.preliminar"), lugar(resultado.lugar()))).build();
+        }
         return respuesta(resultado);
     }
 
@@ -127,6 +135,9 @@ public class ConsultaPublicaRecurso {
                     Constantes.getMensaje("consultaLugar.mensaje.no.encontrado"), null));
             case SIN_PROCESO -> new Salida(200, new RespuestaLugarVotacion("SIN_PROCESO",
                     Constantes.getMensaje("consultaLugar.mensaje.sin.proceso"), null));
+            // Mismo código que SIN_PROCESO, que la App ya conoce; el mensaje explica la diferencia.
+            case SIN_PUBLICAR -> new Salida(200, new RespuestaLugarVotacion("SIN_PROCESO",
+                    Constantes.getMensaje("consultaLugar.sinPublicar.detalle"), null));
             case CEDULA_INVALIDA -> error(400, "CEDULA_INVALIDA", "consultaLugar.mensaje.cedula.invalida");
             case VERIFICACION -> error(400, "VERIFICACION_FALLIDA", "consultaLugar.mensaje.verificacion");
             case LIMITE -> error(429, "DEMASIADAS_CONSULTAS", "consultaLugar.mensaje.limite");

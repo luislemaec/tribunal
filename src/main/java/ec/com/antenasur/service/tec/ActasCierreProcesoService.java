@@ -205,7 +205,8 @@ public class ActasCierreProcesoService {
 
     // ------------------------------------------------------------------ interno
 
-    private ActaCierreDatosDTO armarDatos(ProcesoElectoral proceso, CierreProcesoDTO estado) {
+    /** Datos de las actas y de la copia fija de resultados ({@link ResultadoFinalService}). */
+    public ActaCierreDatosDTO armarDatos(ProcesoElectoral proceso, CierreProcesoDTO estado) {
         ActaCierreDatosDTO datos = new ActaCierreDatosDTO();
         datos.setEstado(estado);
         datos.setFechaGeneracion(new Date());

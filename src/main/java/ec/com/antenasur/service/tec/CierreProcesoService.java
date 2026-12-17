@@ -17,6 +17,7 @@ import ec.com.antenasur.dto.CierreProcesoDTO;
 import ec.com.antenasur.dto.ListaCierreDTO;
 import ec.com.antenasur.dto.MesaCierreDTO;
 import ec.com.antenasur.dto.MesaPreliminarDTO;
+import ec.com.antenasur.dto.ResultadoFinalDTO;
 import ec.com.antenasur.exception.NegocioException;
 import ec.com.antenasur.facade.tec.EscrutinioCabeceraFacade;
 import ec.com.antenasur.facade.tec.EscrutinioFacade;
@@ -73,15 +74,65 @@ public class CierreProcesoService {
     @Inject
     private ActasCierreProcesoService actasCierreProcesoService;
 
+    @Inject
+    private ResultadoFinalService resultadoFinalService;
+
+    @Inject
+    private ec.com.antenasur.service.UsuarioService usuarioService;
+
+    @Inject
+    private ec.com.antenasur.facade.tec.MiembroJRVFacade miembroJRVFacade;
+
     /** Estado del cierre del proceso activo; null si no hay proceso activo. */
     public CierreProcesoDTO consultar() {
         ProcesoElectoral proceso = procesoElectoralFacade.getActivo();
         return proceso == null ? null : evaluar(proceso);
     }
 
+    /** Procesos cerrados que ya no son el activo, del más reciente al más antiguo (solo consulta). */
+    public List<ProcesoElectoral> listarAnteriores() {
+        return procesoElectoralFacade.listarCerradosNoActivos();
+    }
+
+    /**
+     * Resultados de un proceso anterior tal como quedaron al cerrarlo, con sus listas, candidatos y
+     * actas. Sin copia guardada (cerrado antes de V20) se arman con sus datos, que son de solo lectura.
+     */
+    public ResultadoFinalDTO consultarAnterior(Integer procesoId) {
+        ProcesoElectoral proceso = procesoCerrado(procesoId);
+        ResultadoFinalDTO resultado = resultadoFinalService.buscar(proceso.getId());
+        if (resultado == null) {
+            resultado = resultadoFinalService.armar(proceso,
+                    actasCierreProcesoService.armarDatos(proceso, evaluar(proceso)));
+        }
+        CierreProcesoDTO actas = new CierreProcesoDTO();
+        actasCierreProcesoService.completarDocumentos(proceso, actas);
+        resultado.setDocumentoResultadosId(actas.getDocumentoResultadosId());
+        resultado.setDocumentoProclamacionId(actas.getDocumentoProclamacionId());
+        resultado.setDocumentoResultadosFirmadaId(actas.getDocumentoResultadosFirmadaId());
+        resultado.setDocumentoProclamacionFirmadaId(actas.getDocumentoProclamacionFirmadaId());
+        return resultado;
+    }
+
+    /** Acta vigente del cierre de un proceso anterior cerrado. */
+    public Documentos obtenerActaAnterior(Integer procesoId, Integer documentoId) {
+        return acta(procesoCerrado(procesoId), documentoId);
+    }
+
     /** Acta vigente del cierre del proceso activo (resultados finales o proclamación). */
     public Documentos obtenerActa(Integer documentoId) {
-        ProcesoElectoral proceso = procesoElectoralFacade.getActivo();
+        return acta(procesoElectoralFacade.getActivo(), documentoId);
+    }
+
+    private ProcesoElectoral procesoCerrado(Integer procesoId) {
+        ProcesoElectoral proceso = procesoId != null ? procesoElectoralFacade.find(procesoId) : null;
+        if (proceso == null || !proceso.isProcesoCerrado()) {
+            throw new NegocioException(Constantes.getMensaje("cierre.error.noCerrado"));
+        }
+        return proceso;
+    }
+
+    private Documentos acta(ProcesoElectoral proceso, Integer documentoId) {
         Documentos documento = proceso == null ? null : actasCierreProcesoService.documentoVigente(proceso.getId(), documentoId);
         if (documento == null) {
             throw new NegocioException(Constantes.getMensaje("cierre.error.actaNoDisponible"));
@@ -185,8 +236,11 @@ public class CierreProcesoService {
             proceso.setResolucionEmpate(null);
         }
         procesoElectoralFacade.edit(proceso);
+        // Ninguna mesa se opera con el proceso cerrado: los Presidentes de Mesa pierden el acceso.
+        int presidentes = usuarioService.retirarRolPresidenteMesaATodos();
         bitacora("CIERRE_PROCESO", "Proceso: " + proceso.getNombre() + "; Mesas oficiales: " + estado.getMesasOficiales()
-                + "; No computadas: " + estado.getMesasNoComputadas() + "; Lista proclamada: "
+                + "; No computadas: " + estado.getMesasNoComputadas() + "; Presidentes sin acceso: " + presidentes
+                + "; Lista proclamada: "
                 + (proclamada != null ? proclamada.getEtiqueta() : "") + "; Motivo: " + texto, ip);
         generarActas(proceso, ip);
         return evaluar(proceso);
@@ -242,7 +296,11 @@ public class CierreProcesoService {
         proceso.setMotivoReapertura(texto);
         procesoElectoralFacade.edit(proceso);
         actasCierreProcesoService.darDeBaja(proceso.getId(), usuario());
-        bitacora("REAPERTURA_PROCESO", "Proceso: " + proceso.getNombre() + "; Motivo: " + texto, ip);
+        resultadoFinalService.darDeBaja(proceso.getId(), usuario());
+        int presidentes = usuarioService.restituirRolPresidenteMesa(
+                miembroJRVFacade.listarPresidentesDeJuntasCompletas(proceso.getId()));
+        bitacora("REAPERTURA_PROCESO", "Proceso: " + proceso.getNombre() + "; Presidentes con acceso: " + presidentes
+                + "; Motivo: " + texto, ip);
     }
 
     // ------------------------------------------------------------------ interno
@@ -279,19 +337,31 @@ public class CierreProcesoService {
     }
 
     /**
-     * Genera las dos actas con el estado ya cerrado. NegocioException no revierte la transacción
+     * Genera las dos actas con el estado ya cerrado y guarda la copia fija de los resultados. NegocioException no revierte la transacción
      * (rollback=false), así que ante un fallo se marca para revertir: no queda un cierre sin actas.
      */
     private void generarActas(ProcesoElectoral proceso, String ip) {
         try {
             CierreProcesoDTO cerrado = evaluar(proceso);
             actasCierreProcesoService.generar(proceso, cerrado, usuario());
+            resultadoFinalService.guardarSiFalta(proceso, actasCierreProcesoService.armarDatos(proceso, cerrado), usuario());
             ListaCierreDTO proclamada = cerrado.getListaProclamada();
             bitacora("GENERA_ACTAS_CIERRE", "Proceso: " + proceso.getNombre() + "; Actas: resultados finales y proclamación"
                     + "; Lista proclamada: " + (proclamada != null ? proclamada.getEtiqueta() : ""), ip);
         } catch (RuntimeException e) {
             sessionContext.setRollbackOnly();
             throw e;
+        }
+    }
+
+    /**
+     * Antes de que un proceso cerrado deje de ser el activo: guarda la copia fija de sus resultados si
+     * no la tiene (cerrado antes de V20). No genera ni da de baja las actas.
+     */
+    public void conservarResultados(ProcesoElectoral proceso) {
+        if (proceso != null && proceso.isProcesoCerrado()) {
+            resultadoFinalService.guardarSiFalta(proceso,
+                    actasCierreProcesoService.armarDatos(proceso, evaluar(proceso)), usuario());
         }
     }
 
@@ -323,6 +393,9 @@ public class CierreProcesoService {
         ProcesoElectoral proceso = procesoActivoBloqueado();
         if (proceso.isProcesoCerrado()) {
             throw new NegocioException(Constantes.getMensaje("cierre.error.yaCerrado"));
+        }
+        if (proceso.getEstadoProceso() == ec.com.antenasur.enums.EstadoProceso.EN_PREPARACION) {
+            throw new NegocioException(Constantes.getMensaje("proceso.error.enPreparacion"));
         }
         return proceso;
     }

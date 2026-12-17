@@ -97,6 +97,20 @@ public class CierreProcesoDTO implements Serializable {
         return mesas.stream().filter(MesaCierreDTO::isJustificada).toList();
     }
 
+    /** Con acta validada o justificadas: ya no impiden cerrar. */
+    public long getMesasResueltas() {
+        return mesasOficiales + mesasNoComputadas;
+    }
+
+    public int getPorcentajeResueltas() {
+        return totalMesas <= 0 ? 0 : (int) (getMesasResueltas() * 100 / totalMesas);
+    }
+
+    /** Escaneados firmados ya cargados, de las dos actas del cierre. */
+    public int getActasFirmadas() {
+        return (documentoResultadosFirmadaId != null ? 1 : 0) + (documentoProclamacionFirmadaId != null ? 1 : 0);
+    }
+
     public int getPorcentajeOficiales() {
         return totalMesas <= 0 ? 0 : (int) Math.round(mesasOficiales * 100.0 / totalMesas);
     }

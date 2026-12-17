@@ -15,11 +15,16 @@ import org.primefaces.PrimeFaces;
 
 import ec.com.antenasur.bean.GeograpBean;
 import ec.com.antenasur.bean.LoginBean;
+import ec.com.antenasur.dto.CopiaRecintosDTO;
 import ec.com.antenasur.dto.MesaDTO;
+import ec.com.antenasur.dto.OrigenRecintosDTO;
+import ec.com.antenasur.dto.ProcesoElectoralDTO;
 import ec.com.antenasur.dto.RecintoDTO;
 import ec.com.antenasur.dto.RecintoHistorialDTO;
 import ec.com.antenasur.model.Geograp;
+import ec.com.antenasur.service.tec.CopiaRecintosService;
 import ec.com.antenasur.service.tec.MesaService;
+import ec.com.antenasur.service.tec.ProcesoElectoralService;
 import ec.com.antenasur.service.tec.RecintoService;
 import ec.com.antenasur.util.JsfUtil;
 import lombok.Getter;
@@ -42,6 +47,12 @@ public class RecintoController implements Serializable {
 
     @Inject
     private MesaService mesaService;
+
+    @Inject
+    private CopiaRecintosService copiaRecintosService;
+
+    @Inject
+    private ProcesoElectoralService procesoElectoralService;
 
     @Inject
     private MesaController mesaController;
@@ -91,6 +102,7 @@ public class RecintoController implements Serializable {
             this.cantones = geograpBean.getByFatherId(7);
             this.parroquias = new ArrayList<>();
             this.listaRecintos = new ArrayList<>();
+            cargarCopia();
         } catch (Exception e) {
             log.error("ERROR AL INICIALIZAR OBJETOS", e);
         }
@@ -162,7 +174,14 @@ public class RecintoController implements Serializable {
                 return;
             }
             Integer recintoEliminadoId = recintoSeleccionado.getId();
-            recintoService.eliminarPorId(recintoEliminadoId);
+            try {
+                recintoService.eliminarPorId(recintoEliminadoId);
+            } catch (ec.com.antenasur.exception.NegocioException e) {
+                // Proceso cerrado o recinto de otro proceso.
+                JsfUtil.addWarningMessage(e.getMessage());
+                PrimeFaces.current().ajax().update(JsfUtil.GROWL_MESSAGES);
+                return;
+            }
             if (mesaController.getRecintoSeleccionado() != null
                     && recintoEliminadoId.equals(mesaController.getRecintoSeleccionado().getId())) {
                 mesaController.liberarRecintoSeleccionado();
@@ -404,6 +423,78 @@ public class RecintoController implements Serializable {
         destino.setProvinciaNombre(origen.getProvinciaNombre());
         destino.setEstadoTarea(origen.getEstadoTarea());
         destino.setFechaCrea(origen.getFechaCrea());
+    }
+
+    /** Procesos de los que se pueden copiar recintos y mesas (se consulta al abrir la pantalla). */
+    @Getter
+    private List<OrigenRecintosDTO> origenesCopia = Collections.emptyList();
+
+    @Getter
+    @Setter
+    private Integer origenCopiaId;
+
+    /** Proceso dueño de lo que muestra la pantalla: el activo. */
+    @Getter
+    private ProcesoElectoralDTO procesoActivo;
+
+    /** El proceso activo aún no tiene recintos: se ofrece la copia o el registro manual. */
+    @Getter
+    private boolean procesoSinRecintos;
+
+    /** Sin proceso activo o con el activo cerrado no se ofrecen acciones; el EJB las rechaza igualmente. */
+    @Getter
+    private boolean soloLectura;
+
+    /** Copiar es de Administrador y Tribunal; el EJB lo valida igualmente. */
+    public boolean isPuedeCopiar() {
+        return !soloLectura && isPuedeVerHistorial() && !origenesCopia.isEmpty();
+    }
+
+    public OrigenRecintosDTO getOrigenCopia() {
+        return origenesCopia.stream().filter(o -> o.getProcesoId().equals(origenCopiaId)).findFirst().orElse(null);
+    }
+
+    private void cargarCopia() {
+        procesoActivo = procesoElectoralService.getActivoDTO();
+        soloLectura = procesoActivo == null || procesoElectoralService.isActivoCerrado();
+        if (!isPuedeVerHistorial()) {
+            return;
+        }
+        procesoSinRecintos = recintoService.activoSinRecintos();
+        origenesCopia = copiaRecintosService.listarOrigenes();
+        origenCopiaId = origenesCopia.isEmpty() ? null : origenesCopia.get(0).getProcesoId();
+    }
+
+    /** Copia los recintos y mesas del proceso elegido y muestra el resultado en la tabla. */
+    public void copiarRecintos() {
+        try {
+            CopiaRecintosDTO r = copiaRecintosService.copiar(origenCopiaId, JsfUtil.getIPAddress());
+            if (r.recintos() + r.mesas() == 0) {
+                JsfUtil.addInfoMessageFromBundle("recintos.copia.sin.cambios", r.procesoOrigen());
+            } else {
+                JsfUtil.addSuccessMessageFromBundle("recintos.copia.exito", r.recintos(), r.mesas(),
+                        r.procesoOrigen());
+                if (r.recintosExistentes() + r.mesasExistentes() > 0) {
+                    JsfUtil.addInfoMessageFromBundle("recintos.copia.existentes", r.recintosExistentes(),
+                            r.mesasExistentes());
+                }
+            }
+            liberarContextoRecintoMesa();
+            cantonSeleccionado = new Geograp();
+            cantonSeleccionado.setId(OPCION_TODOS);
+            parroquiaSeleccionado = new Geograp();
+            parroquias = obtenerTodasParroquias();
+            listaRecintos = recintoService.listarDTOs();
+            mesaController.actualizarTotalesPorRecinto();
+            cargarCopia();
+        } catch (ec.com.antenasur.exception.NegocioException e) {
+            JsfUtil.addWarningMessage(e.getMessage());
+            FacesContext.getCurrentInstance().validationFailed();
+        } catch (Exception e) {
+            log.error("ERROR AL COPIAR RECINTOS Y MESAS origen={}", origenCopiaId, e);
+            JsfUtil.addErrorMessageFromBundle("recintos.copia.error");
+            FacesContext.getCurrentInstance().validationFailed();
+        }
     }
 
     /** Recinto cuyo historial se muestra en el diálogo. */

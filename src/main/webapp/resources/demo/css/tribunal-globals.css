@@ -482,6 +482,11 @@ html body .layout-wrapper .layout-main .route-bar .route-bar-breadcrumb ul li a 
 html body .layout-wrapper .layout-main .route-bar .route-bar-breadcrumb ul li i { color:var(--tec-primary-text, var(--primary-color)); font-size:var(--tec-fs-lg); top:2px; }
 html body .layout-wrapper .layout-main .route-bar .route-bar-breadcrumb ul li[aria-current="page"] { font-weight:var(--tec-fw-medium); }
 
+/* Estado del proceso activo, a la derecha de las migas. */
+html body .layout-wrapper .layout-main .route-bar { display:flex; flex-wrap:wrap; align-items:center; }
+.tec-estado-proceso { margin-left:auto; padding:.3rem .75rem; color:var(--text-color); font-size:var(--tec-fs-xs); line-height:var(--tec-lh-tight); }
+.tec-estado-proceso__rotulo { color:var(--text-color-secondary); }
+
 .tec-page-header__aside { display:flex; flex:0 0 auto; flex-wrap:wrap; align-items:center; gap:.2812rem; margin-left:auto; }
 
 /* Tarjeta y filtros */
@@ -995,6 +1000,39 @@ html body .sun-editor .se-tooltip:hover .se-tooltip-inner, html body .sun-editor
 .tec-lider__nombre { color:var(--text-color); font-size:var(--tec-fs-2xl); font-weight:var(--tec-fw-bold); line-height:var(--tec-lh-title); overflow-wrap:anywhere; }
 
 body .ui-datatable .ui-datatable-data > tr.tec-fila-lider > td { background:var(--tec-success-bg); }
+
+/* ==========================================================================
+ * Recorrido por pasos y «Siguiente paso» (cierreProceso.xhtml).
+ * ========================================================================== */
+.tec-pasos { display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:.5rem; margin:0 0 .75rem; padding:0; list-style:none; }
+.tec-pasos__item { --tec-paso:var(--text-color-secondary); --tec-paso-bg:var(--surface-100); }
+.tec-pasos__item--listo { --tec-paso:var(--tec-success-text); --tec-paso-bg:var(--tec-success-bg); }
+.tec-pasos__item--actual { --tec-paso:var(--tec-primary-text, var(--primary-color)); --tec-paso-bg:var(--tec-primary-bg); }
+.tec-pasos__boton { display:flex; align-items:flex-start; gap:.5rem; width:100%; height:100%; padding:.625rem .75rem; border:1px solid var(--surface-border);
+    border-top:3px solid var(--tec-paso); border-radius:var(--tec-radius); background:var(--surface-card); color:var(--text-color); font-family:inherit; text-align:left; cursor:pointer; }
+.tec-pasos__boton:hover { background:var(--surface-50); }
+.tec-pasos__boton:focus-visible { outline:2px solid var(--primary-color); outline-offset:2px; }
+.tec-pasos__marca { display:flex; flex:0 0 auto; align-items:center; justify-content:center; width:1.5rem; height:1.5rem; border-radius:50%;
+    background:var(--tec-paso-bg); color:var(--tec-paso); font-size:var(--tec-fs-xs); font-weight:var(--tec-fw-bold); }
+.tec-pasos__marca .pi { font-size:inherit; }
+.tec-pasos__texto { min-width:0; }
+.tec-pasos__nombre { display:block; font-size:var(--tec-fs-md); font-weight:var(--tec-fw-medium); line-height:1.5rem; }
+.tec-pasos__detalle { display:block; color:var(--text-color-secondary); font-size:var(--tec-fs-xs); overflow-wrap:anywhere; }
+@media (max-width:991.98px) { .tec-pasos { grid-template-columns:minmax(0, 1fr); gap:.375rem; } .tec-pasos__boton { border-top:1px solid var(--surface-border); border-left:3px solid var(--tec-paso); } }
+
+.tec-siguiente { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.75rem; padding:.75rem .9375rem;
+    border-left:4px solid var(--tec-primary); border-radius:var(--tec-radius); background:var(--tec-primary-bg); color:var(--text-color); }
+.tec-siguiente--listo { border-left-color:var(--tec-success); background:var(--tec-success-bg); }
+.tec-siguiente__texto { display:flex; flex:1 1 18rem; flex-direction:column; gap:.1875rem; font-size:var(--tec-fs-md); }
+.tec-siguiente__texto strong { font-size:var(--tec-fs-lg); font-weight:var(--tec-fw-medium); }
+
+.tec-cierre-proceso { margin:0; color:var(--text-color); font-size:var(--tec-fs-2xl); font-weight:var(--tec-fw-medium); line-height:var(--tec-lh-title); }
+.tec-cierre-firma { display:flex; align-items:center; gap:.625rem; height:100%; padding:.625rem .75rem; border:1px solid var(--surface-border); border-radius:var(--tec-radius); }
+.tec-cierre-firma > .pi { font-size:var(--tec-fs-xl); }
+.tec-cierre-acta { display:flex; flex-direction:column; gap:.5rem; height:100%; padding:.75rem; border:1px solid var(--surface-border); border-radius:var(--tec-radius); }
+.tec-cierre-resumen { display:grid; grid-template-columns:auto minmax(0, 1fr); gap:.25rem .75rem; margin:0 0 .75rem; padding:.625rem .75rem; border-radius:var(--tec-radius); background:var(--surface-50); font-size:var(--tec-fs-md); }
+.tec-cierre-resumen dt { color:var(--text-color-secondary); }
+.tec-cierre-resumen dd { margin:0; font-weight:var(--tec-fw-medium); overflow-wrap:anywhere; }
 
 /* ==========================================================================
  * Carga del acta firmada (candidatos.xhtml, cierreProceso.xhtml): el botón

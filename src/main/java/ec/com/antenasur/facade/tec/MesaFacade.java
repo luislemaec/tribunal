@@ -1,6 +1,5 @@
 package ec.com.antenasur.facade.tec;
 
-import ec.com.antenasur.model.Geograp;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -12,7 +11,6 @@ import jakarta.persistence.TypedQuery;
 import ec.com.antenasur.model.tec.Mesa;
 import ec.com.antenasur.dto.MesaDocumentosDTO;
 import ec.com.antenasur.model.tec.Recinto;
-import ec.com.antenasur.enums.EstadoTarea;
 import ec.com.antenasur.model.generic.AbstractFacade;
 
 /**
@@ -24,7 +22,6 @@ public class MesaFacade extends AbstractFacade<Mesa, Integer> {
 
     private static final String HQL = " SELECT m FROM Mesa m";
     private static final String ACTIVOS = " m.estado = TRUE";
-    private static final String ORDENADO = " ORDER BY m.id";
 
     public MesaFacade() {
         super(Mesa.class, Integer.class);
@@ -77,60 +74,6 @@ public class MesaFacade extends AbstractFacade<Mesa, Integer> {
     private Long largo(Object valor) { return valor == null ? 0L : ((Number) valor).longValue(); }
     private String texto(Object valor) { return valor == null ? null : valor.toString(); }
 
-    /**
-     * Suma {@code totalVotos} de todas las mesas activas en una sola query
-     * agregada. Reemplaza el patrÃƒÂ³n anti-rendimiento de cargar TODAS las
-     * mesas y sumar en Java (que en MesaBean.totalVotantes hacÃƒÂ­a findAll() +
-     * iteraciÃƒÂ³n, generando lazy-loads N+1 al accionar getTotalVotos en
-     * algunas implementaciones JPA).
-     */
-    public long sumTotalVotos() {
-        try {
-            String sql = "SELECT COALESCE(SUM(m.totalVotos), 0) FROM Mesa m WHERE " + ACTIVOS;
-            Long total = super.getEntityManager().createQuery(sql, Long.class).getSingleResult();
-            return total != null ? total : 0L;
-        } catch (Exception e) {
-            return 0L;
-        }
-    }
-
-    /**
-     *
-     * @param nombreRecinto
-     * @return
-     */
-    public Mesa buscaRecintoPorNombre(String nombreRecinto) {
-        try {
-            String sql = HQL + " WHERE m.nombre=:nombreRecinto AND " + ACTIVOS;
-            TypedQuery<Mesa> query = super.getEntityManager().createQuery(sql, Mesa.class);
-            query.setParameter("nombreRecinto", nombreRecinto);
-            Mesa result = query.getSingleResult();
-            if (result != null) {
-                return result;
-            }
-        } catch (NoResultException e) {
-            return null;
-        }
-        return null;
-    }
-
-    public List<Mesa> getMesasPorParroquias(List<Geograp> parroquias) {
-        try {
-            String sql = HQL + " LEFT JOIN FETCH m.ubicacion ub"
-                    + " WHERE ub IN :parroquias AND " + ACTIVOS + ORDENADO;
-            TypedQuery<Mesa> query = super.getEntityManager().createQuery(sql, Mesa.class);
-            query.setParameter("parroquias", parroquias);
-            List<Mesa> result = query.getResultList();
-            if (result.size() > 0) {
-                return result;
-            }
-        } catch (Exception e) {
-            e.printStackTrace();
-            return null;
-        }
-        return null;
-    }
-
     public List<Mesa> getMesasPorRecintos(List<Recinto> recintos) {
         try {
             String sql = HQL + " LEFT JOIN FETCH m.recinto r WHERE r IN :recintos AND m.estado=TRUE ORDER BY m.id";
@@ -146,65 +89,15 @@ public class MesaFacade extends AbstractFacade<Mesa, Integer> {
         return null;
     }
 
-    public List<Mesa> getMesasEscrutadasPorRecintos(List<Recinto> recintos) {
-        try {
-            String sql = HQL + " LEFT JOIN FETCH m.recinto r "
-                    + "WHERE r IN :recintos AND m.estadoTarea=:estadoTarea AND m.estado=TRUE ORDER BY m.id";
-            TypedQuery<Mesa> query = super.getEntityManager().createQuery(sql, Mesa.class);
-            query.setParameter("recintos", recintos);
-            query.setParameter("estadoTarea", EstadoTarea.COMPLETADO);
-            List<Mesa> result = query.getResultList();
-            if (result.size() > 0) {
-                return result;
-            }
-        } catch (Exception e) {
-            e.printStackTrace();
-            return null;
-        }
-        return null;
-    }
-
-    public List<Mesa> mesasEscrutadas(EstadoTarea estadoTarea) {
-
-        try {
-            String sql = HQL + " LEFT JOIN FETCH m.ubicacion ub"
-                    + " WHERE m.estadoTarea=:estadoTarea AND " + ACTIVOS + ORDENADO;
-            TypedQuery<Mesa> query = super.getEntityManager().createQuery(sql, Mesa.class);
-            //query.setParameter("ids", listaIdParroquias);
-            query.setParameter("estadoTarea", estadoTarea);
-            List<Mesa> result = query.getResultList();
-            if (result.size() > 0) {
-                return result;
-            }
-        } catch (Exception e) {
-            e.printStackTrace();
-            return null;
-        }
-        return null;
-    }
-
-    public List<Mesa> getMesasPorRecinto(Recinto recinto) {
-        try {
-            String sql = HQL + " LEFT JOIN FETCH m.recinto r WHERE r = :recintos AND m.estado=TRUE ORDER BY m.id";
-            TypedQuery<Mesa> query = super.getEntityManager().createQuery(sql, Mesa.class);
-            query.setParameter("recinto", recinto);
-            List<Mesa> result = query.getResultList();
-            if (result.size() > 0) {
-                return result;
-            }
-        } catch (Exception e) {
-            return null;
-        }
-        return null;
-    }
-
-    public Mesa getMesaPorUsuario(String usuario) {
+    /** Mesa del proceso cuyo Presidente es el usuario: en otro proceso puede presidir una distinta. */
+    public Mesa getMesaPorUsuario(String usuario, Integer procesoId) {
         try {
             String sql = HQL + " LEFT JOIN FETCH m.recinto r "
                     + " LEFT JOIN FETCH m.ubicacion u "
-                    + "WHERE m.responsable = :usuario AND m.estado=TRUE ORDER BY m.id";
+                    + "WHERE m.responsable = :usuario AND m.procesoId = :procesoId AND m.estado=TRUE ORDER BY m.id";
             TypedQuery<Mesa> query = super.getEntityManager().createQuery(sql, Mesa.class);
             query.setParameter("usuario", usuario);
+            query.setParameter("procesoId", procesoId);
             List<Mesa> result = query.getResultList();
             if (result.size() > 0) {
                 return result.get(0);
@@ -220,11 +113,12 @@ public class MesaFacade extends AbstractFacade<Mesa, Integer> {
      * @param nombreRecinto
      * @return
      */
-    public Mesa buscaPorNombreMesa(String nombreMesa) {
+    public Mesa buscaPorNombreMesa(String nombreMesa, Integer procesoId) {
         try {
-            String sql = HQL + " WHERE m.nombre=:nombreMesa AND " + ACTIVOS;
+            String sql = HQL + " WHERE m.nombre=:nombreMesa AND m.procesoId = :procesoId AND " + ACTIVOS;
             TypedQuery<Mesa> query = super.getEntityManager().createQuery(sql, Mesa.class);
             query.setParameter("nombreMesa", nombreMesa);
+            query.setParameter("procesoId", procesoId);
             Mesa result = query.getSingleResult();
             if (result != null) {
                 return result;
@@ -236,10 +130,11 @@ public class MesaFacade extends AbstractFacade<Mesa, Integer> {
     }
 
     /** Obtiene los conteos por recinto sin materializar todas las mesas. */
-    public Map<Integer, Long> contarActivasPorRecinto() {
+    public Map<Integer, Long> contarActivasPorRecinto(Integer procesoId) {
         String hql = "SELECT r.id, COUNT(m.id) FROM Mesa m JOIN m.recinto r "
-                + "WHERE m.estado = TRUE GROUP BY r.id";
-        List<Object[]> filas = getEntityManager().createQuery(hql, Object[].class).getResultList();
+                + "WHERE m.estado = TRUE AND m.procesoId = :procesoId GROUP BY r.id";
+        List<Object[]> filas = getEntityManager().createQuery(hql, Object[].class)
+                .setParameter("procesoId", procesoId).getResultList();
         Map<Integer, Long> resultado = new LinkedHashMap<>();
         for (Object[] fila : filas) {
             resultado.put((Integer) fila[0], (Long) fila[1]);
@@ -263,21 +158,21 @@ public class MesaFacade extends AbstractFacade<Mesa, Integer> {
         return query.getResultList();
     }
 
-    /**
-     * Lista las mesas activas con la ubicación necesaria para filtros de UI.
-     * Mesa no pertenece a un proceso: el proceso se conserva en la operación
-     * que se realice sobre la mesa seleccionada.
-     */
-    public List<Mesa> listarActivasConUbicacion() {
+    /** Mesas activas del proceso con la ubicación necesaria para filtros de UI. */
+    public List<Mesa> listarActivasConUbicacion(Integer procesoId) {
+        if (procesoId == null) {
+            return java.util.Collections.emptyList();
+        }
         String hql = HQL
                 + " JOIN FETCH m.recinto r"
                 + " LEFT JOIN FETCH r.ubicacion ru"
                 + " LEFT JOIN FETCH ru.geograp canton"
                 + " LEFT JOIN FETCH canton.geograp provincia"
                 + " LEFT JOIN FETCH m.ubicacion mu"
-                + " WHERE m.estado = TRUE AND r.estado = TRUE"
+                + " WHERE m.procesoId = :procesoId AND m.estado = TRUE AND r.estado = TRUE"
                 + " ORDER BY r.nombre, m.nombre, m.id";
-        return getEntityManager().createQuery(hql, Mesa.class).getResultList();
+        return getEntityManager().createQuery(hql, Mesa.class)
+                .setParameter("procesoId", procesoId).getResultList();
     }
 
     /** Mesas del recinto con empadronados en el proceso (selector de Documentos por mesa). */

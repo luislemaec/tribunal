@@ -31,7 +31,18 @@ public class ListaFacade extends AbstractFacade<Lista, Integer> {
         super(Lista.class, Integer.class);
     }
 
-    public List<Lista> buscarPaginado(String termino, boolean incluirInactivas,
+    /** Listas vigentes del proceso, en el orden de su número. */
+    public List<Lista> listarPorProceso(Integer procesoId) {
+        if (procesoId == null) {
+            return Collections.emptyList();
+        }
+        return getEntityManager().createQuery(
+                HQL + " WHERE l.procesoId = :procesoId AND l.estado = TRUE ORDER BY l.numero, l.id", Lista.class)
+                .setParameter("procesoId", procesoId)
+                .getResultList();
+    }
+
+    public List<Lista> buscarPaginado(Integer procesoId, String termino, boolean incluirInactivas,
             int inicio, int limite, String campoOrden, boolean ascendente) {
         Session session = getEntityManager().unwrap(Session.class);
         Filter filtroActivo = session.getEnabledFilter(EntidadBase.FILTER_ACTIVE);
@@ -41,6 +52,7 @@ public class ListaFacade extends AbstractFacade<Lista, Integer> {
         try {
             TypedQuery<Lista> query = session.createQuery(construirConsulta(termino,
                     incluirInactivas, campoOrden, ascendente), Lista.class);
+            query.setParameter("procesoId", procesoId);
             establecerTermino(query, termino);
             query.setFirstResult(Math.max(0, inicio));
             query.setMaxResults(Math.max(1, limite));
@@ -52,7 +64,7 @@ public class ListaFacade extends AbstractFacade<Lista, Integer> {
         }
     }
 
-    public int contar(String termino, boolean incluirInactivas) {
+    public int contar(Integer procesoId, String termino, boolean incluirInactivas) {
         Session session = getEntityManager().unwrap(Session.class);
         Filter filtroActivo = session.getEnabledFilter(EntidadBase.FILTER_ACTIVE);
         if (incluirInactivas && filtroActivo != null) {
@@ -62,6 +74,7 @@ public class ListaFacade extends AbstractFacade<Lista, Integer> {
             StringBuilder hql = new StringBuilder("SELECT COUNT(l) FROM Lista l");
             agregarCondiciones(hql, termino, incluirInactivas);
             TypedQuery<Long> query = session.createQuery(hql.toString(), Long.class);
+            query.setParameter("procesoId", procesoId);
             establecerTermino(query, termino);
             return query.getSingleResult().intValue();
         } finally {
@@ -71,7 +84,8 @@ public class ListaFacade extends AbstractFacade<Lista, Integer> {
         }
     }
 
-    public List<Lista> buscarPorNombreONumeroIncluyendoInactivas(String nombre, String numero) {
+    /** Coincidencias dentro del mismo proceso: otro proceso puede repetir el nombre o el número. */
+    public List<Lista> buscarPorNombreONumeroIncluyendoInactivas(Integer procesoId, String nombre, String numero) {
         if ((nombre == null || nombre.isBlank()) && (numero == null || numero.isBlank())) {
             return Collections.emptyList();
         }
@@ -82,8 +96,10 @@ public class ListaFacade extends AbstractFacade<Lista, Integer> {
         }
         try {
             TypedQuery<Lista> query = session.createQuery(
-                    HQL + " WHERE LOWER(TRIM(l.nombre)) = :nombre OR TRIM(l.numero) = :numero"
+                    HQL + " WHERE l.procesoId = :procesoId"
+                    + " AND (LOWER(TRIM(l.nombre)) = :nombre OR TRIM(l.numero) = :numero)"
                     + " ORDER BY l.estado DESC, l.id", Lista.class);
+            query.setParameter("procesoId", procesoId);
             query.setParameter("nombre", nombre == null ? "" : nombre.trim().toLowerCase());
             query.setParameter("numero", numero == null ? "" : numero.trim());
             return query.getResultList();
@@ -128,19 +144,13 @@ public class ListaFacade extends AbstractFacade<Lista, Integer> {
     }
 
     private void agregarCondiciones(StringBuilder hql, String termino, boolean incluirInactivas) {
-        boolean tieneTermino = termino != null && !termino.isBlank();
-        if (!incluirInactivas || tieneTermino) {
-            hql.append(" WHERE ");
-            if (!incluirInactivas) {
-                hql.append("l.estado = TRUE");
-            }
-            if (!incluirInactivas && tieneTermino) {
-                hql.append(" AND ");
-            }
-            if (tieneTermino) {
-                hql.append("(LOWER(l.nombre) LIKE :termino OR LOWER(l.slogan) LIKE :termino"
-                        + " OR LOWER(l.numero) LIKE :termino)");
-            }
+        hql.append(" WHERE l.procesoId = :procesoId");
+        if (!incluirInactivas) {
+            hql.append(" AND l.estado = TRUE");
+        }
+        if (termino != null && !termino.isBlank()) {
+            hql.append(" AND (LOWER(l.nombre) LIKE :termino OR LOWER(l.slogan) LIKE :termino"
+                    + " OR LOWER(l.numero) LIKE :termino)");
         }
     }
 

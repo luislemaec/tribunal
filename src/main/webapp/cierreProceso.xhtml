@@ -7,7 +7,8 @@
 
     <ui:define name="title">#{msg['pagina.cierre.titulo']}</ui:define>
 
-        <ui:param name="tecPagina" value="#{msg['pagina.cierre.migas']}"/>
+    <ui:param name="tecModulo" value="#{msg['nav.modulo.administracion']}"/>
+    <ui:param name="tecPagina" value="#{msg['pagina.cierre.migas']}"/>
 
     <ui:define name="content">
 
@@ -32,247 +33,142 @@
                 </h:panelGroup>
 
                 <ui:fragment rendered="#{cierreProcesoController.autorizado and cierreProcesoController.estado ne null}">
-                    <!-- Estado del proceso -->
-                    <div class="callout #{cierreProcesoController.estado.cerrado ? 'callout--success' : 'callout--info'} mb-3 flex flex-wrap align-items-center justify-content-between gap-2" role="note">
-                        <span class="flex align-items-center gap-2">
-                            <i class="pi #{cierreProcesoController.estado.cerrado ? 'pi-lock' : 'pi-lock-open'}" aria-hidden="true"/>
-                            <span>
-                                <strong>#{cierreProcesoController.estado.procesoNombre}</strong> ·
-                                <h:outputText value="#{msg['cierre.estado.cerrado']}" rendered="#{cierreProcesoController.estado.cerrado}"/>
-                                <h:outputText value="#{msg['cierre.estado.abierto']}" rendered="#{not cierreProcesoController.estado.cerrado}"/>
-                                <h:panelGroup styleClass="block tec-meta" rendered="#{cierreProcesoController.estado.cerrado}">
-                                    #{msg['cierre.estado.cerradoPor']}
-                                    <h:outputText value="#{cierreProcesoController.estado.fechaCierre}"><f:convertDateTime pattern="dd/MM/yyyy HH:mm"/></h:outputText>
-                                    · #{cierreProcesoController.estado.usuarioCierre} · #{cierreProcesoController.estado.motivoCierre}
-                                </h:panelGroup>
-                                <h:panelGroup styleClass="block tec-meta" rendered="#{not cierreProcesoController.estado.cerrado and cierreProcesoController.estado.fechaReapertura ne null}">
-                                    #{msg['cierre.estado.reabiertoPor']}
-                                    <h:outputText value="#{cierreProcesoController.estado.fechaReapertura}"><f:convertDateTime pattern="dd/MM/yyyy HH:mm"/></h:outputText>
-                                    · #{cierreProcesoController.estado.usuarioReapertura} · #{cierreProcesoController.estado.motivoReapertura}
-                                </h:panelGroup>
-                            </span>
-                        </span>
-                        <span class="flex flex-wrap align-items-center gap-2">
+                    <!-- Proceso y estado -->
+                    <div class="flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                        <div>
+                            <div class="flex flex-wrap align-items-center gap-2">
+                                <h2 class="tec-cierre-proceso">#{cierreProcesoController.estado.procesoNombre}</h2>
+                                <p:tag value="#{cierreProcesoController.estado.cerrado ? msg['cierre.estado.cerrado'] : (estadoProcesoBean.enPreparacion ? msg['proceso.estado.EN_PREPARACION'] : msg['cierre.estado.abierto'])}"
+                                       severity="#{cierreProcesoController.estado.cerrado ? 'success' : 'info'}"
+                                       icon="pi #{cierreProcesoController.estado.cerrado ? 'pi-lock' : 'pi-lock-open'}"/>
+                            </div>
+                            <h:panelGroup layout="block" styleClass="tec-meta mt-1" rendered="#{cierreProcesoController.estado.cerrado}">
+                                #{msg['cierre.estado.cerradoPor']}
+                                <h:outputText value="#{cierreProcesoController.estado.fechaCierre}"><f:convertDateTime pattern="dd/MM/yyyy HH:mm"/></h:outputText>
+                                · #{cierreProcesoController.estado.usuarioCierre} · #{cierreProcesoController.estado.motivoCierre}
+                            </h:panelGroup>
+                            <h:panelGroup layout="block" styleClass="tec-meta mt-1" rendered="#{not cierreProcesoController.estado.cerrado and cierreProcesoController.estado.fechaReapertura ne null}">
+                                #{msg['cierre.estado.reabiertoPor']}
+                                <h:outputText value="#{cierreProcesoController.estado.fechaReapertura}"><f:convertDateTime pattern="dd/MM/yyyy HH:mm"/></h:outputText>
+                                · #{cierreProcesoController.estado.usuarioReapertura} · #{cierreProcesoController.estado.motivoReapertura}
+                            </h:panelGroup>
+                        </div>
+                        <div class="flex flex-wrap align-items-center gap-2">
                             <p:commandButton value="#{msg['cierre.btn.actualizar']}" icon="pi pi-refresh"
                                              action="#{cierreProcesoController.cargar}" process="@this" update="cieContenido"
-                                             styleClass="tec-btn ui-button-outlined"/>
-                            <p:commandButton id="cieBtnCerrar" value="#{msg['cierre.btn.cerrar']}" icon="pi pi-lock"
-                                             rendered="#{cierreProcesoController.tribunal and not cierreProcesoController.estado.cerrado}"
-                                             disabled="#{not cierreProcesoController.estado.puedeCerrar}"
-                                             action="#{cierreProcesoController.prepararCierre}" process="@this"
-                                             update=":frmCierre:pnlCerrar" oncomplete="PF('dlgCerrar').show()"
-                                             styleClass="tec-btn"/>
+                                             styleClass="tec-btn ui-button-outlined ui-button-secondary"/>
                             <p:commandButton id="cieBtnReabrir" value="#{msg['cierre.btn.reabrir']}" icon="pi pi-lock-open"
                                              rendered="#{cierreProcesoController.tribunal and cierreProcesoController.estado.cerrado}"
                                              type="button" onclick="PF('dlgReabrir').show()"
                                              styleClass="tec-btn ui-button-warning ui-button-outlined"/>
-                        </span>
-                    </div>
-
-                    <!-- Lo que impide cerrar -->
-                    <h:panelGroup layout="block" styleClass="callout callout--warning mb-3" rendered="#{not cierreProcesoController.estado.cerrado and not cierreProcesoController.estado.puedeCerrar}">
-                        <strong>#{msg['cierre.bloqueo.titulo']}</strong>
-                        <ul class="mt-2 mb-0 pl-4">
-                            <ui:repeat value="#{cierreProcesoController.bloqueos}" var="b"><li>#{b}</li></ui:repeat>
-                        </ul>
-                    </h:panelGroup>
-                    <h:panelGroup layout="block" styleClass="callout callout--success mb-3" rendered="#{not cierreProcesoController.estado.cerrado and cierreProcesoController.estado.puedeCerrar}">
-                        <i class="pi pi-check-circle" aria-hidden="true"/> #{msg['cierre.listo']}
-                    </h:panelGroup>
-
-                    <!-- Actas del cierre: firmantes y descarga -->
-                    <div class="surface-card border-round-lg tec-card mb-3">
-                        <h2 class="tec-table-heading mt-0">#{msg['cierre.actas.titulo']}</h2>
-                        <p class="tec-meta mt-0">#{msg['cierre.actas.detalle']}</p>
-                        <div class="grid">
-                            <div class="col-12 md:col-6">
-                                <span class="tec-field-label">#{msg['cierre.actas.presidente']}</span>
-                                <span class="block text-900 font-medium">
-                                    <h:outputText value="#{cierreProcesoController.estado.presidenteTribunal}"
-                                                  rendered="#{not empty cierreProcesoController.estado.presidenteTribunal}"/>
-                                    <h:outputText value="#{msg['cierre.actas.sinFirmante']}" styleClass="text-orange-600"
-                                                  rendered="#{empty cierreProcesoController.estado.presidenteTribunal}"/>
-                                </span>
-                            </div>
-                            <div class="col-12 md:col-6">
-                                <span class="tec-field-label">#{msg['cierre.actas.secretario']}</span>
-                                <span class="block text-900 font-medium">
-                                    <h:outputText value="#{cierreProcesoController.estado.secretarioTribunal}"
-                                                  rendered="#{not empty cierreProcesoController.estado.secretarioTribunal}"/>
-                                    <h:outputText value="#{msg['cierre.actas.sinFirmante']}" styleClass="text-orange-600"
-                                                  rendered="#{empty cierreProcesoController.estado.secretarioTribunal}"/>
-                                </span>
-                            </div>
-                        </div>
-                        <h:panelGroup layout="block" styleClass="mt-2" rendered="#{cierreProcesoController.estado.faltanFirmantes}">
-                            <span class="tec-meta">#{msg['cierre.actas.ayudaFirmantes']}</span>
-                        </h:panelGroup>
-                        <h:panelGroup layout="block" styleClass="mt-3" rendered="#{not empty cierreProcesoController.estado.baseReglamentaria}">
-                            <span class="tec-field-label">#{msg['cierre.actas.base']}</span>
-                            <h:outputText value="#{cierreProcesoController.estado.baseReglamentaria}" styleClass="block text-700" style="white-space: pre-line"/>
-                        </h:panelGroup>
-                        <h:panelGroup layout="block" styleClass="flex flex-wrap gap-2 mt-3" rendered="#{cierreProcesoController.estado.cerrado}">
-                            <p:commandButton value="#{msg['cierre.actas.resultados']}" icon="pi pi-file-pdf" ajax="false"
-                                             rendered="#{cierreProcesoController.estado.documentoResultadosId ne null}"
-                                             styleClass="tec-btn ui-button-outlined">
-                                <p:fileDownload value="#{cierreProcesoController.descargarActa(cierreProcesoController.estado.documentoResultadosId)}"/>
-                            </p:commandButton>
-                            <p:commandButton value="#{msg['cierre.actas.proclamacion']}" icon="pi pi-file-pdf" ajax="false"
-                                             rendered="#{cierreProcesoController.estado.documentoProclamacionId ne null}"
-                                             styleClass="tec-btn ui-button-outlined">
-                                <p:fileDownload value="#{cierreProcesoController.descargarActa(cierreProcesoController.estado.documentoProclamacionId)}"/>
-                            </p:commandButton>
-                            <h:outputText value="#{msg['cierre.actas.noDisponibles']}" styleClass="tec-meta align-self-center"
-                                          rendered="#{not cierreProcesoController.estado.actasDisponibles}"/>
-                            <p:commandButton value="#{msg['cierre.actas.regenerar']}" icon="pi pi-replay"
-                                             rendered="#{cierreProcesoController.tribunal}"
-                                             action="#{cierreProcesoController.regenerarActas}" process="@this"
-                                             update=":frmCierre:cieContenido"
-                                             styleClass="tec-btn ui-button-outlined ui-button-secondary">
-                                <p:confirm header="#{msg['cierre.actas.regenerar']}" message="#{msg['cierre.actas.regenerar.confirmar']}"
-                                           icon="pi pi-exclamation-triangle"/>
-                            </p:commandButton>
-                        </h:panelGroup>
-
-                        <!-- Escaneado con las firmas: el Tribunal lo carga; reemplaza al anterior -->
-                        <h:panelGroup layout="block" styleClass="mt-3" rendered="#{cierreProcesoController.estado.cerrado}">
-                            <span class="tec-field-label">#{msg['cierre.actas.firmadas']}</span>
-                            <span class="block tec-meta">#{msg['cierre.actas.firmadas.detalle']}</span>
-                        </h:panelGroup>
-                        <h:panelGroup layout="block" styleClass="flex flex-wrap align-items-center gap-2 mt-2"
-                                      rendered="#{cierreProcesoController.estado.cerrado and (cierreProcesoController.estado.documentoResultadosId ne null or cierreProcesoController.estado.documentoResultadosFirmadaId ne null)}">
-                            <span class="text-900 font-medium">#{msg['cierre.actas.resultados']}</span>
-                            <p:tag value="#{msg[cierreProcesoController.estado.documentoResultadosFirmadaId ne null ? 'cierre.actas.firmada' : 'cierre.actas.sinFirmar']}"
-                                   severity="#{cierreProcesoController.estado.documentoResultadosFirmadaId ne null ? 'success' : 'warning'}"/>
-                            <p:commandButton value="#{msg['cierre.actas.descargarFirmada']}" icon="pi pi-download" ajax="false"
-                                             rendered="#{cierreProcesoController.estado.documentoResultadosFirmadaId ne null}"
-                                             ariaLabel="#{msg['cierre.actas.descargarFirmada']}: #{msg['cierre.actas.resultados']}"
-                                             styleClass="tec-btn ui-button-outlined">
-                                <p:fileDownload value="#{cierreProcesoController.descargarActa(cierreProcesoController.estado.documentoResultadosFirmadaId)}"/>
-                            </p:commandButton>
-                            <p:fileUpload mode="advanced" auto="true" skinSimple="true" styleClass="tec-acta-upload"
-                                          rendered="#{cierreProcesoController.tribunal and cierreProcesoController.estado.documentoResultadosId ne null}"
-                                          listener="#{cierreProcesoController.cargarResultadosFirmada}"
-                                          label="#{msg[cierreProcesoController.estado.documentoResultadosFirmadaId ne null ? 'cierre.actas.reemplazarFirmada' : 'cierre.actas.cargarFirmada']}"
-                                          uploadLabel="#{msg['btn.save']}" cancelLabel="#{msg['btn.cancel']}"
-                                          accept=".pdf,application/pdf" validateContentType="true"
-                                          oncomplete="PF('statusDialog').hide()" onerror="PF('statusDialog').hide()"
-                                          onvalidationfailure="PF('statusDialog').hide()" oncancel="PF('statusDialog').hide()"
-                                          update=":frmCierre:cieContenido">
-                                <p:validateFile sizeLimit="10485760" fileLimit="1" contentType="application/pdf"
-                                                allowTypes="/(\.|\/)(pdf)$/"/>
-                            </p:fileUpload>
-                        </h:panelGroup>
-                        <h:panelGroup layout="block" styleClass="flex flex-wrap align-items-center gap-2 mt-2"
-                                      rendered="#{cierreProcesoController.estado.cerrado and (cierreProcesoController.estado.documentoProclamacionId ne null or cierreProcesoController.estado.documentoProclamacionFirmadaId ne null)}">
-                            <span class="text-900 font-medium">#{msg['cierre.actas.proclamacion']}</span>
-                            <p:tag value="#{msg[cierreProcesoController.estado.documentoProclamacionFirmadaId ne null ? 'cierre.actas.firmada' : 'cierre.actas.sinFirmar']}"
-                                   severity="#{cierreProcesoController.estado.documentoProclamacionFirmadaId ne null ? 'success' : 'warning'}"/>
-                            <p:commandButton value="#{msg['cierre.actas.descargarFirmada']}" icon="pi pi-download" ajax="false"
-                                             rendered="#{cierreProcesoController.estado.documentoProclamacionFirmadaId ne null}"
-                                             ariaLabel="#{msg['cierre.actas.descargarFirmada']}: #{msg['cierre.actas.proclamacion']}"
-                                             styleClass="tec-btn ui-button-outlined">
-                                <p:fileDownload value="#{cierreProcesoController.descargarActa(cierreProcesoController.estado.documentoProclamacionFirmadaId)}"/>
-                            </p:commandButton>
-                            <p:fileUpload mode="advanced" auto="true" skinSimple="true" styleClass="tec-acta-upload"
-                                          rendered="#{cierreProcesoController.tribunal and cierreProcesoController.estado.documentoProclamacionId ne null}"
-                                          listener="#{cierreProcesoController.cargarProclamacionFirmada}"
-                                          label="#{msg[cierreProcesoController.estado.documentoProclamacionFirmadaId ne null ? 'cierre.actas.reemplazarFirmada' : 'cierre.actas.cargarFirmada']}"
-                                          uploadLabel="#{msg['btn.save']}" cancelLabel="#{msg['btn.cancel']}"
-                                          accept=".pdf,application/pdf" validateContentType="true"
-                                          oncomplete="PF('statusDialog').hide()" onerror="PF('statusDialog').hide()"
-                                          onvalidationfailure="PF('statusDialog').hide()" oncancel="PF('statusDialog').hide()"
-                                          update=":frmCierre:cieContenido">
-                                <p:validateFile sizeLimit="10485760" fileLimit="1" contentType="application/pdf"
-                                                allowTypes="/(\.|\/)(pdf)$/"/>
-                            </p:fileUpload>
-                        </h:panelGroup>
-                    </div>
-
-                    <!-- Verificación de mesas -->
-                    <div class="grid mb-1">
-                        <div class="col-12 sm:col-6 lg:col-3">
-                            <div class="surface-card border-round-lg tec-card h-full">
-                                <span class="tec-field-label">#{msg['cierre.kpi.mesas']}</span>
-                                <span class="block text-900 font-bold text-2xl">#{cierreProcesoController.estado.totalMesas}</span>
-                            </div>
-                        </div>
-                        <div class="col-12 sm:col-6 lg:col-3">
-                            <div class="surface-card border-round-lg tec-card h-full">
-                                <span class="tec-field-label">#{msg['cierre.kpi.oficiales']}</span>
-                                <span class="block text-900 font-bold text-2xl">#{cierreProcesoController.estado.mesasOficiales}</span>
-                                <span class="block tec-meta">#{cierreProcesoController.estado.porcentajeOficiales} %</span>
-                            </div>
-                        </div>
-                        <div class="col-12 sm:col-6 lg:col-3">
-                            <div class="surface-card border-round-lg tec-card h-full">
-                                <span class="tec-field-label">#{msg['cierre.kpi.noComputadas']}</span>
-                                <span class="block text-900 font-bold text-2xl">#{cierreProcesoController.estado.mesasNoComputadas}</span>
-                            </div>
-                        </div>
-                        <div class="col-12 sm:col-6 lg:col-3">
-                            <div class="surface-card border-round-lg tec-card h-full">
-                                <span class="tec-field-label">#{msg['cierre.kpi.pendientes']}</span>
-                                <span class="block font-bold text-2xl #{cierreProcesoController.estado.mesasPendientes gt 0 ? 'text-orange-600' : 'text-900'}">#{cierreProcesoController.estado.mesasPendientes}</span>
-                            </div>
                         </div>
                     </div>
 
-                    <!-- Ranking oficial -->
-                    <div class="surface-card border-round-lg tec-card mb-3">
-                        <h2 class="tec-table-heading mt-0">#{msg['cierre.ranking.titulo']}</h2>
-                        <p class="tec-meta mt-0">#{msg['cierre.ranking.detalle']}</p>
-                        <p:dataTable value="#{cierreProcesoController.estado.listas}" var="l" styleClass="ui-datatable-sm tec-table tec-table--static"
-                                     rowStyleClass="#{cierreProcesoController.estado.listaProclamada ne null and cierreProcesoController.estado.listaProclamada.listaId eq l.listaId ? 'tec-fila-lider' : ''}"
-                                     emptyMessage="#{msg['cierre.ranking.vacio']}">
-                            <p:column headerText="#{msg['cierre.ranking.posicion']}" styleClass="tec-col-fit text-center">#{l.posicion}</p:column>
-                            <p:column headerText="#{msg['cierre.ranking.lista']}" styleClass="tec-col-primary">
-                                #{l.etiqueta}
-                                <h:panelGroup rendered="#{cierreProcesoController.estado.listaProclamada ne null and cierreProcesoController.estado.listaProclamada.listaId eq l.listaId}">
-                                    <p:tag value="#{cierreProcesoController.estado.cerrado ? msg['cierre.ranking.proclamada'] : msg['cierre.ranking.aProclamar']}"
-                                           severity="success" styleClass="ml-2"/>
-                                </h:panelGroup>
-                            </p:column>
-                            <p:column headerText="#{msg['cierre.ranking.votos']}" styleClass="tec-col-fit text-right">
-                                <h:outputText value="#{l.votos}"><f:convertNumber groupingUsed="true"/></h:outputText>
-                            </p:column>
-                            <p:column headerText="#{msg['cierre.ranking.porcentaje']}" styleClass="tec-col-fit text-right">
-                                <h:outputText value="#{l.porcentaje}"><f:convertNumber minFractionDigits="2" maxFractionDigits="2"/></h:outputText> %
-                            </p:column>
-                        </p:dataTable>
-                    </div>
+                    <!-- Recorrido: cada paso abre su pestaña -->
+                    <ol class="tec-pasos" aria-label="#{msg['cierre.pasos']}">
+                        <ui:repeat value="#{cierreProcesoController.pasos}" var="paso" varStatus="vs">
+                            <li class="tec-pasos__item #{paso.listo ? 'tec-pasos__item--listo' : (paso.actual and not estadoProcesoBean.enPreparacion ? 'tec-pasos__item--actual' : '')}">
+                                <button type="button" class="tec-pasos__boton" onclick="var t = PrimeFaces.widgets['cieTabs']; if (t) t.select(#{paso.paso.pestana});">
+                                    <span class="tec-pasos__marca" aria-hidden="true">
+                                        <h:panelGroup rendered="#{paso.listo}"><i class="pi pi-check"/></h:panelGroup>
+                                        <h:outputText value="#{vs.index + 1}" rendered="#{not paso.listo}"/>
+                                    </span>
+                                    <span class="tec-pasos__texto">
+                                        <span class="tec-pasos__nombre">#{msg['cierre.paso.'.concat(paso.paso)]}</span>
+                                        <span class="tec-pasos__detalle">#{cierreProcesoController.detallePaso(paso)}</span>
+                                    </span>
+                                </button>
+                            </li>
+                        </ui:repeat>
+                    </ol>
 
-                    <!-- Empate en el primer lugar: lo resuelve el Tribunal antes de cerrar -->
-                    <h:panelGroup layout="block" styleClass="surface-card border-round-lg tec-card mb-3" rendered="#{cierreProcesoController.estado.empate}">
-                        <h2 class="tec-table-heading mt-0">#{msg['cierre.empate.titulo']}</h2>
-                        <p class="tec-meta mt-0">#{msg['cierre.empate.detalle']}</p>
-                        <h:panelGroup layout="block" styleClass="ui-fluid" rendered="#{cierreProcesoController.tribunal and not cierreProcesoController.estado.cerrado}">
-                            <p:outputLabel for="cieListaEmpate" value="#{msg['cierre.empate.lista']}" styleClass="tec-field-label"/>
-                            <p:selectOneRadio id="cieListaEmpate" value="#{cierreProcesoController.listaEmpateId}" layout="pageDirection">
-                                <f:selectItems value="#{cierreProcesoController.estado.listasEmpatadas}" var="le" itemLabel="#{le.etiqueta}" itemValue="#{le.listaId}"/>
-                            </p:selectOneRadio>
-                            <p:outputLabel for="cieResolucion" value="#{msg['cierre.empate.resolucion']}" styleClass="tec-field-label mt-2"/>
-                            <p:inputTextarea id="cieResolucion" value="#{cierreProcesoController.resolucionEmpate}"
-                                             rows="3" maxlength="1000" autoResize="false"/>
-                            <div class="tec-filter-actions mt-2">
-                                <p:commandButton value="#{msg['cierre.empate.guardar']}" icon="pi pi-check"
-                                                 action="#{cierreProcesoController.resolverEmpate}"
-                                                 process="@this cieListaEmpate cieResolucion" update="cieContenido"
-                                                 styleClass="tec-btn"/>
-                            </div>
-                        </h:panelGroup>
-                        <h:panelGroup layout="block" rendered="#{not cierreProcesoController.tribunal or cierreProcesoController.estado.cerrado}">
-                            <span class="tec-meta">#{cierreProcesoController.estado.resolucionEmpate}</span>
-                        </h:panelGroup>
+                    <!-- En preparación el cierre todavía no aplica -->
+                    <h:panelGroup layout="block" styleClass="tec-siguiente mb-3" rendered="#{estadoProcesoBean.enPreparacion}">
+                        <div class="tec-siguiente__texto">
+                            <strong>#{msg['cierre.preparacion.titulo']}</strong>
+                            <span>#{msg['cierre.preparacion.detalle']}</span>
+                        </div>
+                        <p:linkButton outcome="/cronograma" value="#{msg['cierre.preparacion.ir']}" icon="pi pi-calendar"
+                                      styleClass="tec-btn ui-button-outlined"/>
                     </h:panelGroup>
 
-                    <!-- Mesas sin acta validada: pendientes y no computadas -->
-                    <div class="surface-card border-round-lg tec-card mb-3">
-                        <h2 class="tec-table-heading mt-0">#{msg['cierre.mesas.titulo']}</h2>
-                        <p class="tec-meta mt-0">#{msg['cierre.mesas.detalle']}</p>
-                        <p:dataTable id="cieMesas" value="#{cierreProcesoController.estado.mesas}" var="m" styleClass="ui-datatable-sm tec-table"
+                    <!-- Siguiente paso: una sola indicación y su acción -->
+                    <h:panelGroup layout="block" styleClass="tec-siguiente #{cierreProcesoController.pasoActual eq null or cierreProcesoController.pasoActual.paso eq 'CIERRE' ? 'tec-siguiente--listo' : ''} mb-3"
+                                  rendered="#{not estadoProcesoBean.enPreparacion}">
+                        <div class="tec-siguiente__texto" role="status">
+                            <strong>#{cierreProcesoController.pasoActual eq null ? msg['cierre.siguiente.terminado'] : msg['cierre.siguiente.titulo']}#{cierreProcesoController.pasoActual eq null ? '' : msg['cierre.paso.'.concat(cierreProcesoController.pasoActual.paso)]}</strong>
+                            <span>#{cierreProcesoController.indicacion}</span>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <p:linkButton outcome="/actaE" value="#{msg['cierre.siguiente.ir.actas']}" icon="pi pi-file-check"
+                                          rendered="#{cierreProcesoController.pasoActual ne null and (cierreProcesoController.pasoActual.paso eq 'MESAS' or (cierreProcesoController.pasoActual.paso eq 'RESULTADOS' and not cierreProcesoController.estado.empate))}"
+                                          styleClass="tec-btn"/>
+                            <p:linkButton outcome="/autoridades" value="#{msg['cierre.siguiente.ir.autoridades']}" icon="pi pi-users"
+                                          rendered="#{cierreProcesoController.pasoActual ne null and cierreProcesoController.pasoActual.paso eq 'FIRMANTES'}" styleClass="tec-btn"/>
+                            <p:commandButton id="cieBtnCerrar" value="#{msg['cierre.btn.cerrar']}" icon="pi pi-lock"
+                                             rendered="#{cierreProcesoController.tribunal and cierreProcesoController.pasoActual ne null and cierreProcesoController.pasoActual.paso eq 'CIERRE'}"
+                                             disabled="#{not cierreProcesoController.estado.puedeCerrar}"
+                                             action="#{cierreProcesoController.prepararCierre}" process="@this"
+                                             update=":frmCierre:pnlCerrar" oncomplete="PF('dlgCerrar').show()"
+                                             styleClass="tec-btn"/>
+                        </div>
+                    </h:panelGroup>
+
+                    <p:tabView id="cieTabs" widgetVar="cieTabs" activeIndex="#{cierreProcesoController.pestana}" styleClass="tec-cierre-tabs mb-3"
+                               rendered="#{not estadoProcesoBean.enPreparacion}">
+                        <p:ajax event="tabChange" process="@this"/>
+
+                        <!-- 1. Mesas: oficiales, no computadas y pendientes -->
+                        <p:tab title="#{msg['cierre.paso.MESAS']}">
+                            <div class="flex flex-wrap justify-content-between gap-2 mb-1">
+                                <span class="text-700">#{msg['cierre.mesas.avance']}</span>
+                                <strong>#{cierreProcesoController.estado.porcentajeResueltas} %</strong>
+                            </div>
+                            <p:progressBar value="#{cierreProcesoController.estado.porcentajeResueltas}" displayOnly="true"
+                                           labelTemplate="{value}%" styleClass="tec-progress mb-3"/>
+                            <div class="grid mb-2">
+                                <div class="col-6 lg:col-3">
+                                    <div class="tec-kpi  flex align-items-center gap-3 h-full">
+                                        <div class="tec-icon-badge"><i class="pi pi-inbox" aria-hidden="true"/></div>
+                                        <div>
+                                            <span class="tec-field-label">#{msg['cierre.kpi.mesas']}</span>
+                                            <span class="block text-900 font-bold text-2xl line-height-1">#{cierreProcesoController.estado.totalMesas}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-6 lg:col-3">
+                                    <div class="tec-kpi tec-kpi--success flex align-items-center gap-3 h-full">
+                                        <div class="tec-icon-badge"><i class="pi pi-check-circle" aria-hidden="true"/></div>
+                                        <div>
+                                            <span class="tec-field-label">#{msg['cierre.kpi.oficiales']}</span>
+                                            <span class="block text-900 font-bold text-2xl line-height-1">#{cierreProcesoController.estado.mesasOficiales}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-6 lg:col-3">
+                                    <div class="tec-kpi tec-kpi--info flex align-items-center gap-3 h-full">
+                                        <div class="tec-icon-badge"><i class="pi pi-ban" aria-hidden="true"/></div>
+                                        <div>
+                                            <span class="tec-field-label">#{msg['cierre.kpi.noComputadas']}</span>
+                                            <span class="block text-900 font-bold text-2xl line-height-1">#{cierreProcesoController.estado.mesasNoComputadas}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-6 lg:col-3">
+                                    <div class="tec-kpi #{cierreProcesoController.estado.mesasPendientes gt 0 ? 'tec-kpi--warn' : 'tec-kpi--success'} flex align-items-center gap-3 h-full">
+                                        <div class="tec-icon-badge"><i class="pi pi-clock" aria-hidden="true"/></div>
+                                        <div>
+                                            <span class="tec-field-label">#{msg['cierre.kpi.pendientes']}</span>
+                                            <span class="block text-900 font-bold text-2xl line-height-1">#{cierreProcesoController.estado.mesasPendientes}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <h3 class="tec-table-heading mt-0">#{msg['cierre.mesas.titulo']}</h3>
+                            <p class="tec-meta mt-0">#{msg['cierre.mesas.detalle']}</p>
+                            <p:dataTable id="cieMesas" value="#{cierreProcesoController.estado.mesas}" var="m" styleClass="ui-datatable-sm tec-table"
                                      paginator="true" rows="15" paginatorAlwaysVisible="false"
-                                     emptyMessage="#{msg['cierre.mesas.vacio']}">
+                                     emptyMessage="#{cierreProcesoController.estado.totalMesas eq 0 ? msg['cierre.mesas.sinMesas'] : msg['cierre.mesas.vacio']}">
                             <p:column headerText="#{msg['cierre.mesas.mesa']}" styleClass="tec-col-primary">
                                 #{m.mesa}
                                 <span class="block tec-meta">#{m.recinto} · #{m.parroquia} · #{m.canton}</span>
@@ -307,8 +203,271 @@
                                 </p:commandButton>
                             </p:column>
                         </p:dataTable>
-                    </div>
+                        </p:tab>
+
+                        <!-- 2. Resultados oficiales y empate -->
+                        <p:tab title="#{msg['cierre.paso.RESULTADOS']}">
+                            <h:panelGroup layout="block" styleClass="tec-lider mb-3" rendered="#{cierreProcesoController.estado.listaProclamada ne null}">
+                                <div class="tec-icon-badge"><i class="pi pi-star" aria-hidden="true"/></div>
+                                <div>
+                                    <span class="tec-meta">#{cierreProcesoController.estado.cerrado ? msg['cierre.ranking.proclamada'] : msg['cierre.ranking.aProclamar']}</span>
+                                    <span class="block tec-lider__nombre">#{cierreProcesoController.estado.listaProclamada.etiqueta}</span>
+                                    <span class="tec-meta"><h:outputText value="#{cierreProcesoController.estado.listaProclamada.votos}"><f:convertNumber groupingUsed="true"/></h:outputText> #{msg['cierre.ranking.votosOficiales']}</span>
+                                </div>
+                            </h:panelGroup>
+                    <!-- Empate en el primer lugar: lo resuelve el Tribunal antes de cerrar -->
+                    <h:panelGroup layout="block" styleClass="surface-card border-round-lg tec-card mb-3" rendered="#{cierreProcesoController.estado.empate}">
+                        <h2 class="tec-table-heading mt-0">#{msg['cierre.empate.titulo']}</h2>
+                        <p class="tec-meta mt-0">#{msg['cierre.empate.detalle']}</p>
+                        <h:panelGroup layout="block" styleClass="ui-fluid" rendered="#{cierreProcesoController.tribunal and not cierreProcesoController.estado.cerrado}">
+                            <p:outputLabel for="cieListaEmpate" value="#{msg['cierre.empate.lista']}" styleClass="tec-field-label"/>
+                            <p:selectOneRadio id="cieListaEmpate" value="#{cierreProcesoController.listaEmpateId}" layout="pageDirection">
+                                <f:selectItems value="#{cierreProcesoController.estado.listasEmpatadas}" var="listaEmpate" itemLabel="#{listaEmpate.etiqueta}" itemValue="#{listaEmpate.listaId}"/>
+                            </p:selectOneRadio>
+                            <p:outputLabel for="cieResolucion" value="#{msg['cierre.empate.resolucion']}" styleClass="tec-field-label mt-2"/>
+                            <p:inputTextarea id="cieResolucion" value="#{cierreProcesoController.resolucionEmpate}"
+                                             rows="3" maxlength="1000" autoResize="false"/>
+                            <div class="tec-filter-actions mt-2">
+                                <p:commandButton value="#{msg['cierre.empate.guardar']}" icon="pi pi-check"
+                                                 action="#{cierreProcesoController.resolverEmpate}"
+                                                 process="@this cieListaEmpate cieResolucion" update="cieContenido"
+                                                 styleClass="tec-btn"/>
+                            </div>
+                        </h:panelGroup>
+                        <h:panelGroup layout="block" rendered="#{not cierreProcesoController.tribunal or cierreProcesoController.estado.cerrado}">
+                            <span class="tec-meta">#{cierreProcesoController.estado.resolucionEmpate}</span>
+                        </h:panelGroup>
+                    </h:panelGroup>
+                            <h3 class="tec-table-heading mt-0">#{msg['cierre.ranking.titulo']}</h3>
+                            <p class="tec-meta mt-0">#{msg['cierre.ranking.detalle']}</p>
+                            <p:dataTable value="#{cierreProcesoController.estado.listas}" var="l" styleClass="ui-datatable-sm tec-table tec-table--static"
+                                     rowStyleClass="#{cierreProcesoController.estado.listaProclamada ne null and cierreProcesoController.estado.listaProclamada.listaId eq l.listaId ? 'tec-fila-lider' : ''}"
+                                     emptyMessage="#{msg['cierre.ranking.vacio']}">
+                            <p:column headerText="#{msg['cierre.ranking.posicion']}" styleClass="tec-col-fit text-center">#{l.posicion}</p:column>
+                            <p:column headerText="#{msg['cierre.ranking.lista']}" styleClass="tec-col-primary">
+                                #{l.etiqueta}
+                                <h:panelGroup rendered="#{cierreProcesoController.estado.listaProclamada ne null and cierreProcesoController.estado.listaProclamada.listaId eq l.listaId}">
+                                    <p:tag value="#{cierreProcesoController.estado.cerrado ? msg['cierre.ranking.proclamada'] : msg['cierre.ranking.aProclamar']}"
+                                           severity="success" styleClass="ml-2"/>
+                                </h:panelGroup>
+                            </p:column>
+                            <p:column headerText="#{msg['cierre.ranking.votos']}" styleClass="tec-col-fit text-right">
+                                <h:outputText value="#{l.votos}"><f:convertNumber groupingUsed="true"/></h:outputText>
+                            </p:column>
+                            <p:column headerText="#{msg['cierre.ranking.porcentaje']}" styleClass="tec-col-fit text-right">
+                                <h:outputText value="#{l.porcentaje}"><f:convertNumber minFractionDigits="2" maxFractionDigits="2"/></h:outputText> %
+                            </p:column>
+                        </p:dataTable>
+                        </p:tab>
+
+                        <!-- 3. Firmantes y actas -->
+                        <p:tab title="#{msg['cierre.pestana.actas']}">
+                            <p class="tec-meta mt-0">#{msg['cierre.actas.detalle']}</p>
+                            <h3 class="tec-table-heading mt-0">#{msg['cierre.actas.firmantes']}</h3>
+                            <div class="grid">
+                                <div class="col-12 md:col-6">
+                                    <div class="tec-cierre-firma">
+                                        <i class="pi #{empty cierreProcesoController.estado.presidenteTribunal ? 'pi-user-plus tec-text-warn' : 'pi-check-circle tec-text-success'}" aria-hidden="true"/>
+                                        <div>
+                                            <span class="tec-field-label">#{msg['cierre.actas.presidente']}</span>
+                                            <span class="block text-900 font-medium">#{empty cierreProcesoController.estado.presidenteTribunal ? msg['cierre.actas.sinFirmante'] : cierreProcesoController.estado.presidenteTribunal}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-12 md:col-6">
+                                    <div class="tec-cierre-firma">
+                                        <i class="pi #{empty cierreProcesoController.estado.secretarioTribunal ? 'pi-user-plus tec-text-warn' : 'pi-check-circle tec-text-success'}" aria-hidden="true"/>
+                                        <div>
+                                            <span class="tec-field-label">#{msg['cierre.actas.secretario']}</span>
+                                            <span class="block text-900 font-medium">#{empty cierreProcesoController.estado.secretarioTribunal ? msg['cierre.actas.sinFirmante'] : cierreProcesoController.estado.secretarioTribunal}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <h:panelGroup layout="block" styleClass="tec-meta mb-3" rendered="#{cierreProcesoController.estado.faltanFirmantes}">#{msg['cierre.actas.ayudaFirmantes']}</h:panelGroup>
+                            <h:panelGroup layout="block" styleClass="mb-3" rendered="#{not empty cierreProcesoController.estado.baseReglamentaria}">
+                                <span class="tec-field-label">#{msg['cierre.actas.base']}</span>
+                                <h:outputText value="#{cierreProcesoController.estado.baseReglamentaria}" styleClass="block text-700" style="white-space: pre-line"/>
+                            </h:panelGroup>
+                            <h:panelGroup layout="block" styleClass="callout callout--neutral" rendered="#{not cierreProcesoController.estado.cerrado}">#{msg['cierre.actas.alCerrar']}</h:panelGroup>
+                            <h:panelGroup layout="block" rendered="#{cierreProcesoController.estado.cerrado}">
+                                <h3 class="tec-table-heading mt-0">#{msg['cierre.actas.titulo']}</h3>
+                                <p class="tec-meta mt-0">#{msg['cierre.actas.firmadas.detalle']}</p>
+                                <h:panelGroup layout="block" styleClass="callout callout--warning mb-3" rendered="#{not cierreProcesoController.estado.actasDisponibles}">#{msg['cierre.actas.noDisponibles']}</h:panelGroup>
+                                <div class="grid">
+                                <h:panelGroup layout="block" styleClass="col-12 md:col-6" rendered="#{cierreProcesoController.estado.documentoResultadosId ne null or cierreProcesoController.estado.documentoResultadosFirmadaId ne null}">
+                                    <div class="tec-cierre-acta">
+                                        <div class="flex flex-wrap align-items-center justify-content-between gap-2">
+                                            <strong class="text-900">#{msg['cierre.actas.resultados']}</strong>
+                                            <p:tag value="#{msg[cierreProcesoController.estado.documentoResultadosFirmadaId ne null ? 'cierre.actas.firmada' : 'cierre.actas.sinFirmar']}"
+                                                   severity="#{cierreProcesoController.estado.documentoResultadosFirmadaId ne null ? 'success' : 'warning'}"/>
+                                        </div>
+                                        <p:commandButton value="#{msg['cierre.actas.descargar']}" icon="pi pi-file-pdf" ajax="false"
+                                                         rendered="#{cierreProcesoController.estado.documentoResultadosId ne null}"
+                                                         ariaLabel="#{msg['cierre.actas.descargar']}: #{msg['cierre.actas.resultados']}"
+                                                         styleClass="tec-btn ui-button-outlined">
+                                            <p:fileDownload value="#{cierreProcesoController.descargarActa(cierreProcesoController.estado.documentoResultadosId)}"/>
+                                        </p:commandButton>
+                                        <p:commandButton value="#{msg['cierre.actas.descargarFirmada']}" icon="pi pi-download" ajax="false"
+                                                         rendered="#{cierreProcesoController.estado.documentoResultadosFirmadaId ne null}"
+                                                         ariaLabel="#{msg['cierre.actas.descargarFirmada']}: #{msg['cierre.actas.resultados']}"
+                                                         styleClass="tec-btn ui-button-outlined">
+                                            <p:fileDownload value="#{cierreProcesoController.descargarActa(cierreProcesoController.estado.documentoResultadosFirmadaId)}"/>
+                                        </p:commandButton>
+                                        <p:fileUpload mode="advanced" auto="true" skinSimple="true" styleClass="tec-acta-upload"
+                                          rendered="#{cierreProcesoController.tribunal and cierreProcesoController.estado.documentoResultadosId ne null}"
+                                          listener="#{cierreProcesoController.cargarResultadosFirmada}"
+                                          label="#{msg[cierreProcesoController.estado.documentoResultadosFirmadaId ne null ? 'cierre.actas.reemplazarFirmada' : 'cierre.actas.cargarFirmada']}"
+                                          uploadLabel="#{msg['btn.save']}" cancelLabel="#{msg['btn.cancel']}"
+                                          accept=".pdf,application/pdf" validateContentType="true"
+                                          oncomplete="PF('statusDialog').hide()" onerror="PF('statusDialog').hide()"
+                                          onvalidationfailure="PF('statusDialog').hide()" oncancel="PF('statusDialog').hide()"
+                                          update=":frmCierre:cieContenido">
+                                <p:validateFile sizeLimit="10485760" fileLimit="1" contentType="application/pdf"
+                                                allowTypes="/(\.|\/)(pdf)$/"/>
+                            </p:fileUpload>
+                                    </div>
+                                </h:panelGroup>
+                                <h:panelGroup layout="block" styleClass="col-12 md:col-6" rendered="#{cierreProcesoController.estado.documentoProclamacionId ne null or cierreProcesoController.estado.documentoProclamacionFirmadaId ne null}">
+                                    <div class="tec-cierre-acta">
+                                        <div class="flex flex-wrap align-items-center justify-content-between gap-2">
+                                            <strong class="text-900">#{msg['cierre.actas.proclamacion']}</strong>
+                                            <p:tag value="#{msg[cierreProcesoController.estado.documentoProclamacionFirmadaId ne null ? 'cierre.actas.firmada' : 'cierre.actas.sinFirmar']}"
+                                                   severity="#{cierreProcesoController.estado.documentoProclamacionFirmadaId ne null ? 'success' : 'warning'}"/>
+                                        </div>
+                                        <p:commandButton value="#{msg['cierre.actas.descargar']}" icon="pi pi-file-pdf" ajax="false"
+                                                         rendered="#{cierreProcesoController.estado.documentoProclamacionId ne null}"
+                                                         ariaLabel="#{msg['cierre.actas.descargar']}: #{msg['cierre.actas.proclamacion']}"
+                                                         styleClass="tec-btn ui-button-outlined">
+                                            <p:fileDownload value="#{cierreProcesoController.descargarActa(cierreProcesoController.estado.documentoProclamacionId)}"/>
+                                        </p:commandButton>
+                                        <p:commandButton value="#{msg['cierre.actas.descargarFirmada']}" icon="pi pi-download" ajax="false"
+                                                         rendered="#{cierreProcesoController.estado.documentoProclamacionFirmadaId ne null}"
+                                                         ariaLabel="#{msg['cierre.actas.descargarFirmada']}: #{msg['cierre.actas.proclamacion']}"
+                                                         styleClass="tec-btn ui-button-outlined">
+                                            <p:fileDownload value="#{cierreProcesoController.descargarActa(cierreProcesoController.estado.documentoProclamacionFirmadaId)}"/>
+                                        </p:commandButton>
+                                        <p:fileUpload mode="advanced" auto="true" skinSimple="true" styleClass="tec-acta-upload"
+                                          rendered="#{cierreProcesoController.tribunal and cierreProcesoController.estado.documentoProclamacionId ne null}"
+                                          listener="#{cierreProcesoController.cargarProclamacionFirmada}"
+                                          label="#{msg[cierreProcesoController.estado.documentoProclamacionFirmadaId ne null ? 'cierre.actas.reemplazarFirmada' : 'cierre.actas.cargarFirmada']}"
+                                          uploadLabel="#{msg['btn.save']}" cancelLabel="#{msg['btn.cancel']}"
+                                          accept=".pdf,application/pdf" validateContentType="true"
+                                          oncomplete="PF('statusDialog').hide()" onerror="PF('statusDialog').hide()"
+                                          onvalidationfailure="PF('statusDialog').hide()" oncancel="PF('statusDialog').hide()"
+                                          update=":frmCierre:cieContenido">
+                                <p:validateFile sizeLimit="10485760" fileLimit="1" contentType="application/pdf"
+                                                allowTypes="/(\.|\/)(pdf)$/"/>
+                            </p:fileUpload>
+                                    </div>
+                                </h:panelGroup>
+                                </div>
+                                <p:commandButton value="#{msg['cierre.actas.regenerar']}" icon="pi pi-replay"
+                                             rendered="#{cierreProcesoController.tribunal}"
+                                             action="#{cierreProcesoController.regenerarActas}" process="@this"
+                                             update=":frmCierre:cieContenido"
+                                             styleClass="tec-btn ui-button-outlined ui-button-secondary">
+                                <p:confirm header="#{msg['cierre.actas.regenerar']}" message="#{msg['cierre.actas.regenerar.confirmar']}"
+                                           icon="pi pi-exclamation-triangle"/>
+                            </p:commandButton>
+                            </h:panelGroup>
+                        </p:tab>
+                    </p:tabView>
                 </ui:fragment>
+            </p:outputPanel>
+
+            <!-- Procesos cerrados anteriores: solo consulta, con los datos guardados al cerrar -->
+            <p:outputPanel id="cieAnteriores" layout="block">
+                <h:panelGroup layout="block" styleClass="surface-card border-round-lg tec-card mb-3"
+                              rendered="#{cierreProcesoController.autorizado and not empty cierreProcesoController.anteriores}">
+                    <h2 class="tec-table-heading mt-0">#{msg['cierre.anteriores.titulo']}</h2>
+                    <p class="tec-meta mt-0">#{msg['cierre.anteriores.detalle']}</p>
+                    <p:outputLabel for="cieAnterior" value="#{msg['cierre.anteriores.proceso']}" styleClass="block mb-1"/>
+                    <p:selectOneMenu id="cieAnterior" value="#{cierreProcesoController.anteriorId}" autoWidth="false" styleClass="w-full md:w-30rem">
+                        <f:selectItem itemLabel="#{msg['cierre.dlg.seleccione']}" itemValue="#{null}" noSelectionOption="true"/>
+                        <f:selectItems value="#{cierreProcesoController.anteriores}" var="pan" itemLabel="#{pan.nombre}" itemValue="#{pan.id}"/>
+                        <p:ajax process="@this" update="cieAnteriorDetalle" listener="#{cierreProcesoController.consultarAnterior}"/>
+                    </p:selectOneMenu>
+
+                    <p:outputPanel id="cieAnteriorDetalle" layout="block" styleClass="mt-3">
+                        <ui:fragment rendered="#{cierreProcesoController.anterior ne null}">
+                        <p class="tec-meta mt-0">
+                            #{msg['cierre.estado.cerradoPor']}
+                            <h:outputText value="#{cierreProcesoController.anterior.fechaCierre}"><f:convertDateTime pattern="dd/MM/yyyy HH:mm"/></h:outputText>
+                            · #{cierreProcesoController.anterior.usuarioCierre}
+                        </p>
+                        <div class="flex flex-wrap gap-2 mb-3">
+                            <p:commandButton value="#{msg['cierre.actas.resultados']}" icon="pi pi-file-pdf" ajax="false"
+                                             rendered="#{cierreProcesoController.anterior.documentoResultadosId ne null}"
+                                             styleClass="tec-btn ui-button-outlined">
+                                <p:fileDownload value="#{cierreProcesoController.descargarActaAnterior(cierreProcesoController.anterior.documentoResultadosId)}"/>
+                            </p:commandButton>
+                            <p:commandButton value="#{msg['cierre.actas.proclamacion']}" icon="pi pi-file-pdf" ajax="false"
+                                             rendered="#{cierreProcesoController.anterior.documentoProclamacionId ne null}"
+                                             styleClass="tec-btn ui-button-outlined">
+                                <p:fileDownload value="#{cierreProcesoController.descargarActaAnterior(cierreProcesoController.anterior.documentoProclamacionId)}"/>
+                            </p:commandButton>
+                            <p:commandButton value="#{msg['cierre.anteriores.resultadosFirmada']}" icon="pi pi-download" ajax="false"
+                                             rendered="#{cierreProcesoController.anterior.documentoResultadosFirmadaId ne null}"
+                                             styleClass="tec-btn ui-button-outlined">
+                                <p:fileDownload value="#{cierreProcesoController.descargarActaAnterior(cierreProcesoController.anterior.documentoResultadosFirmadaId)}"/>
+                            </p:commandButton>
+                            <p:commandButton value="#{msg['cierre.anteriores.proclamacionFirmada']}" icon="pi pi-download" ajax="false"
+                                             rendered="#{cierreProcesoController.anterior.documentoProclamacionFirmadaId ne null}"
+                                             styleClass="tec-btn ui-button-outlined">
+                                <p:fileDownload value="#{cierreProcesoController.descargarActaAnterior(cierreProcesoController.anterior.documentoProclamacionFirmadaId)}"/>
+                            </p:commandButton>
+                        </div>
+                        <div class="grid mb-2">
+                            <div class="col-6 lg:col-3">
+                                <span class="tec-field-label">#{msg['cierre.kpi.mesas']}</span>
+                                <span class="block text-900 font-bold text-2xl"><h:outputText value="#{cierreProcesoController.anterior.totalMesas}"><f:convertNumber groupingUsed="true"/></h:outputText></span>
+                            </div>
+                            <div class="col-6 lg:col-3">
+                                <span class="tec-field-label">#{msg['cierre.kpi.oficiales']}</span>
+                                <span class="block text-900 font-bold text-2xl"><h:outputText value="#{cierreProcesoController.anterior.mesasOficiales}"><f:convertNumber groupingUsed="true"/></h:outputText></span>
+                            </div>
+                            <div class="col-6 lg:col-3">
+                                <span class="tec-field-label">#{msg['cierre.anteriores.blancos']}</span>
+                                <span class="block text-900 font-bold text-2xl"><h:outputText value="#{cierreProcesoController.anterior.votosBlancos}"><f:convertNumber groupingUsed="true"/></h:outputText></span>
+                            </div>
+                            <div class="col-6 lg:col-3">
+                                <span class="tec-field-label">#{msg['cierre.anteriores.nulos']}</span>
+                                <span class="block text-900 font-bold text-2xl"><h:outputText value="#{cierreProcesoController.anterior.votosNulos}"><f:convertNumber groupingUsed="true"/></h:outputText></span>
+                            </div>
+                        </div>
+                        <p:dataTable value="#{cierreProcesoController.anterior.listas}" var="lan" styleClass="ui-datatable-sm tec-table tec-table--static mb-3"
+                                     emptyMessage="#{msg['cierre.ranking.vacio']}">
+                            <p:column headerText="#{msg['cierre.ranking.lista']}" styleClass="tec-col-primary">
+                                #{lan.etiqueta}
+                                <p:tag value="#{msg['cierre.ranking.proclamada']}" severity="success" styleClass="ml-2" rendered="#{lan.proclamada}"/>
+                                <span class="block tec-meta">#{lan.slogan}</span>
+                            </p:column>
+                            <p:column headerText="#{msg['cierre.anteriores.candidatos']}">
+                                <ui:repeat value="#{lan.candidatos}" var="can">
+                                    <span class="block"><strong>#{can.dignidad}:</strong> #{can.nombre} <span class="tec-meta">#{can.iglesia}</span></span>
+                                </ui:repeat>
+                            </p:column>
+                            <p:column headerText="#{msg['cierre.ranking.votos']}" styleClass="tec-col-fit text-right"><h:outputText value="#{lan.votos}"><f:convertNumber groupingUsed="true"/></h:outputText></p:column>
+                            <p:column headerText="#{msg['cierre.ranking.porcentaje']}" styleClass="tec-col-fit text-right">
+                                <h:outputText value="#{lan.porcentaje}"><f:convertNumber minFractionDigits="2" maxFractionDigits="2"/></h:outputText> %
+                            </p:column>
+                        </p:dataTable>
+                        <p:dataTable id="cieAnteriorMesas" value="#{cierreProcesoController.anterior.mesas}" var="man" styleClass="ui-datatable-sm tec-table"
+                                     paginator="true" rows="15" paginatorAlwaysVisible="false">
+                            <p:column headerText="#{msg['cierre.mesas.mesa']}" styleClass="tec-col-primary">
+                                #{man.mesa}
+                                <span class="block tec-meta">#{man.recinto} · #{man.parroquia} · #{man.canton}</span>
+                                <h:outputText value="#{msg['cierre.mesas.noComputada']}: #{man.motivoNoComputada}" styleClass="block tec-meta" rendered="#{not man.computada}"/>
+                            </p:column>
+                            <p:column headerText="#{msg['cierre.mesas.empadronados']}" styleClass="tec-col-fit text-right"><h:outputText value="#{man.empadronados}"><f:convertNumber groupingUsed="true"/></h:outputText></p:column>
+                            <p:column headerText="#{msg['cierre.anteriores.validos']}" styleClass="tec-col-fit text-right"><h:outputText value="#{man.votosValidos}"><f:convertNumber groupingUsed="true"/></h:outputText></p:column>
+                            <p:column headerText="#{msg['cierre.anteriores.blancos']}" styleClass="tec-col-fit text-right"><h:outputText value="#{man.votosBlancos}"><f:convertNumber groupingUsed="true"/></h:outputText></p:column>
+                            <p:column headerText="#{msg['cierre.anteriores.nulos']}" styleClass="tec-col-fit text-right"><h:outputText value="#{man.votosNulos}"><f:convertNumber groupingUsed="true"/></h:outputText></p:column>
+                        </p:dataTable>
+                        </ui:fragment>
+                    </p:outputPanel>
+                </h:panelGroup>
             </p:outputPanel>
 
             <!-- Justificar mesa no computada -->
@@ -352,6 +511,12 @@
             <p:dialog header="#{msg['cierre.dlg.cerrar.titulo']}" widgetVar="dlgCerrar" modal="true"
                       responsive="true" styleClass="tec-dialog tec-dialog--md" closeOnEscape="true">
                 <p:outputPanel id="pnlCerrar" layout="block" styleClass="ui-fluid">
+                    <dl class="tec-cierre-resumen">
+                        <dt>#{msg['cierre.ranking.aProclamar']}</dt><dd>#{cierreProcesoController.estado.listaProclamada.etiqueta}</dd>
+                        <dt>#{msg['cierre.kpi.oficiales']}</dt><dd>#{cierreProcesoController.estado.mesasOficiales} / #{cierreProcesoController.estado.totalMesas}</dd>
+                        <dt>#{msg['cierre.kpi.noComputadas']}</dt><dd>#{cierreProcesoController.estado.mesasNoComputadas}</dd>
+                        <dt>#{msg['cierre.actas.firmantes']}</dt><dd>#{cierreProcesoController.estado.presidenteTribunal} · #{cierreProcesoController.estado.secretarioTribunal}</dd>
+                    </dl>
                     <p class="mt-0 text-700">#{msg['cierre.dlg.cerrar.ayuda']}</p>
                     <p:outputLabel for="cieMotivoCierre" value="#{msg['cierre.dlg.cerrar.motivo']}"/>
                     <p:inputTextarea id="cieMotivoCierre" value="#{cierreProcesoController.motivoCierre}"

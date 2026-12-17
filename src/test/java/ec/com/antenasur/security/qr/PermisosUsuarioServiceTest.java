@@ -24,7 +24,7 @@ class PermisosUsuarioServiceTest {
             }
         }
         var generales = Set.of("crearUsuarioDesdeDTO", "crearUsuarioConRol", "actualizarUsuarioDesdeDTO",
-                "actualizarUsuarioConRol", "eliminarPorId", "reactivarPorId", "restablecerContraseniaACedula",
+                "actualizarUsuarioConRol", "eliminarPorId", "reactivarPorId", "emitirEnlaceInicial", "emitirEnlaceRestablecimiento",
                 "listarDTOPorRoles", "findAllActiveUsuario");
         for (var metodo : UsuarioService.class.getDeclaredMethods()) {
             if (generales.contains(metodo.getName()))

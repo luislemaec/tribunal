@@ -32,10 +32,14 @@ public class TribunalController implements Serializable {
     private static final Integer ID_CARGO_PADRE = 2;
     private static final String FORMULARIO = "frmPeriodos";
     private static final String TABLA_AUTORIDADES = FORMULARIO + ":tbtribunal";
+    private static final String AVISO_PENDIENTES = FORMULARIO + ":avisoAutoridades";
     private static final String PANEL_BUSQUEDA = FORMULARIO + ":outPnlAsignaAutoridadBusca";
     private static final String PANEL_AUTORIDAD = FORMULARIO + ":outPnlAsignaAutoridad";
     private static final String PANEL_FOOTER = FORMULARIO + ":outPnlFooter";
     private static final String GROWL_GLOBAL = "frmGlobal:growlGlobal";
+
+    @Inject
+    private NotificadorAcceso notificadorAcceso;
 
     @Inject
     private LoginBean loginBean;
@@ -73,13 +77,21 @@ public class TribunalController implements Serializable {
     @Getter
     private String cedulaBuscar;
 
+    @Setter
+    @Getter
+    private Integer procesoElegidoId;
+
+    /** Cargos del proceso activo que aún no tienen autoridad. */
+    @Getter
+    private long cargosPendientes;
+
     @PostConstruct
     private void init() {
         try {
             listaPeriodos = procesoElectoralService.listarDTOs();
-            if (listaPeriodos != null && !listaPeriodos.isEmpty()) {
-                periodoSeleccionado = listaPeriodos.get(0);
-            }
+            // Cada proceso tiene sus autoridades: se abre el activo; los demás son de solo consulta.
+            periodoSeleccionado = procesoElectoralService.getActivoDTO();
+            procesoElegidoId = periodoSeleccionado != null ? periodoSeleccionado.getId() : null;
             listaCargos = catalogoService.listarDTOsHijosDe(ID_CARGO_PADRE);
             cargarAutoridadesTribunal();
         } catch (Exception e) {
@@ -89,7 +101,21 @@ public class TribunalController implements Serializable {
 
     private void cargarAutoridadesTribunal() {
         Integer periodoId = (periodoSeleccionado != null) ? periodoSeleccionado.getId() : null;
-        listaAutoridadesTribunal = tribunalService.listarAutoridadesConPlaceholders(periodoId, ID_CARGO_PADRE);
+        listaAutoridadesTribunal = periodoId == null ? new java.util.ArrayList<>()
+                : tribunalService.listarAutoridadesConPlaceholders(periodoId, ID_CARGO_PADRE);
+        cargosPendientes = isProcesoEditable()
+                ? listaAutoridadesTribunal.stream().filter(a -> a.getId() == null).count() : 0L;
+    }
+
+    public void seleccionarProceso() {
+        periodoSeleccionado = procesoElectoralService.obtenerDTOPorId(procesoElegidoId);
+        tribunalSeleccionado = null;
+        cargarAutoridadesTribunal();
+    }
+
+    /** Solo se registran autoridades en el proceso activo; el EJB lo valida igualmente. */
+    public boolean isProcesoEditable() {
+        return periodoSeleccionado != null && Boolean.TRUE.equals(periodoSeleccionado.getActivo());
     }
 
     public void inicializaPersonaSeleccionado() {
@@ -105,6 +131,9 @@ public class TribunalController implements Serializable {
     }
 
     public boolean isPuedeGestionarAutoridades() {
+        if (!isProcesoEditable()) {
+            return false;
+        }
         Object paginas = JsfUtil.devolverObjetoSession("listaPermisos");
         return paginas instanceof java.util.List<?> lista
                 && lista.stream().anyMatch(p -> p instanceof String pagina
@@ -123,8 +152,12 @@ public class TribunalController implements Serializable {
         int eliminados = 0;
         if (listaPeriodosSeleccionados != null) {
             for (ProcesoElectoralDTO item : listaPeriodosSeleccionados) {
-                if (item.getId() != null && procesoElectoralService.eliminarPorId(item.getId()) != null) {
-                    eliminados++;
+                try {
+                    if (item.getId() != null && procesoElectoralService.eliminarPorId(item.getId()) != null) {
+                        eliminados++;
+                    }
+                } catch (ec.com.antenasur.exception.NegocioException e) {
+                    JsfUtil.addErrorMessage(e.getMessage());
                 }
             }
         }
@@ -148,7 +181,10 @@ public class TribunalController implements Serializable {
             }
             tribunalSeleccionado = null;
             cargarAutoridadesTribunal();
-            PrimeFaces.current().ajax().update(TABLA_AUTORIDADES, GROWL_GLOBAL);
+            PrimeFaces.current().ajax().update(TABLA_AUTORIDADES, AVISO_PENDIENTES, GROWL_GLOBAL);
+        } catch (ec.com.antenasur.exception.NegocioException e) {
+            JsfUtil.addErrorMessageFromBundle(e.getMessage());
+            PrimeFaces.current().ajax().update(GROWL_GLOBAL);
         } catch (Exception e) {
             log.error("ERROR AL ELIMINAR AUTORIDAD", e);
             JsfUtil.addErrorMessageFromBundle("autoridades.mensaje.error.eliminar");
@@ -198,7 +234,12 @@ public class TribunalController implements Serializable {
                             ? "autoridades.mensaje.actualizada"
                             : "autoridades.mensaje.asignada.usuario");
                 }
-                PrimeFaces.current().ajax().update(TABLA_AUTORIDADES, GROWL_GLOBAL);
+                if (persistido.getRolesRetirados() > 0) {
+                    JsfUtil.addInfoMessageFromBundle("autoridades.mensaje.roles.retirados",
+                            persistido.getRolesRetirados());
+                }
+                notificarAutoridad(persistido);
+                PrimeFaces.current().ajax().update(TABLA_AUTORIDADES, AVISO_PENDIENTES, GROWL_GLOBAL);
             }
         } catch (ec.com.antenasur.exception.NegocioException e) {
             JsfUtil.addErrorMessageFromBundle(e.getMessage());
@@ -209,6 +250,26 @@ public class TribunalController implements Serializable {
             JsfUtil.addErrorMessageFromBundle("autoridades.mensaje.error.guardar");
             FacesContext.getCurrentInstance().validationFailed();
             PrimeFaces.current().ajax().update(GROWL_GLOBAL);
+        }
+    }
+
+    private void notificarAutoridad(TribunalDTO autoridad) {
+        boolean enviado = false;
+        try {
+            var persona = autoridad.getIglesiaPersona() != null ? autoridad.getIglesiaPersona().getPersona() : null;
+            enviado = notificadorAcceso.notificar(autoridad.getUsuarioId(), autoridad.getUsuarioNombre(),
+                    autoridad.getCorreoAutoridad(), persona != null ? persona.getNombres() : "",
+                    "Designación como autoridad del Tribunal",
+                    "<p>Ha sido registrado/a como <strong>" + NotificadorAcceso.html(autoridad.getCargoNombre())
+                            + "</strong> del Tribunal para el proceso electoral <strong>"
+                            + NotificadorAcceso.html(autoridad.getProcesoNombre()) + "</strong>.</p>").enviado();
+        } catch (Exception e) {
+            log.warn("No se pudo enviar el acceso a la autoridad {}", autoridad.getUsuarioNombre(), e);
+        }
+        if (enviado) {
+            JsfUtil.addInfoMessageFromBundle("acceso.correo.enviado", autoridad.getCorreoAutoridad());
+        } else {
+            JsfUtil.addWarningMessageFromBundle("acceso.correo.fallido", autoridad.getCorreoAutoridad());
         }
     }
 

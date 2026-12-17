@@ -11,9 +11,7 @@ import jakarta.ejb.Stateless;
 import jakarta.inject.Inject;
 
 import ec.com.antenasur.dto.MesaDTO;
-import ec.com.antenasur.enums.EstadoTarea;
 import ec.com.antenasur.facade.GeograpFacade;
-import ec.com.antenasur.facade.tec.DocumentoFacade;
 import ec.com.antenasur.facade.tec.MesaFacade;
 import ec.com.antenasur.facade.tec.RecintoFacade;
 import ec.com.antenasur.model.Geograp;
@@ -68,7 +66,7 @@ public class MesaService extends AbstractService<Mesa, Integer, MesaFacade> {
     private MesaFacade mesaFacade;
 
     @Inject
-    private DocumentoFacade documentoFacade;
+    private ProcesoElectoralService procesoElectoralService;
 
     @Inject
     private RecintoFacade recintoFacade;
@@ -84,41 +82,18 @@ public class MesaService extends AbstractService<Mesa, Integer, MesaFacade> {
         return mesaFacade;
     }
 
-    public Mesa buscaRecintoPorNombre(String nombreRecinto) {
-        return mesaFacade.buscaRecintoPorNombre(nombreRecinto);
-    }
-
-    /** Suma totalVotos de todas las mesas activas en una sola query agregada. */
-    public long sumTotalVotos() {
-        return mesaFacade.sumTotalVotos();
-    }
-
+    /** Mesas activas por recinto del proceso activo. */
     public Map<Integer, Long> contarActivasPorRecinto() {
-        return mesaFacade.contarActivasPorRecinto();
-    }
-
-    public List<Mesa> getMesasPorParroquias(List<Geograp> parroquias) {
-        return mesaFacade.getMesasPorParroquias(parroquias);
+        return mesaFacade.contarActivasPorRecinto(procesoActivoId());
     }
 
     public List<Mesa> getMesasPorRecintos(List<Recinto> recintos) {
         return mesaFacade.getMesasPorRecintos(recintos);
     }
 
-    public List<Mesa> getMesasEscrutadasPorRecintos(List<Recinto> recintos) {
-        return mesaFacade.getMesasEscrutadasPorRecintos(recintos);
-    }
-
-    public List<Mesa> mesasEscrutadas(EstadoTarea estadoTarea) {
-        return mesaFacade.mesasEscrutadas(estadoTarea);
-    }
-
-    public List<Mesa> getMesasPorRecinto(Recinto recinto) {
-        return mesaFacade.getMesasPorRecinto(recinto);
-    }
-
+    /** Mesa del proceso activo cuyo Presidente es el usuario. */
     public Mesa getMesaPorUsuario(String usuario) {
-        return mesaFacade.getMesaPorUsuario(usuario);
+        return mesaFacade.getMesaPorUsuario(usuario, procesoActivoId());
     }
 
     @RolesAllowed({ ROL_ADMINISTRADOR, ROL_TRIBUNAL, ROL_PRESIDENTE_MESA })
@@ -139,7 +114,7 @@ public class MesaService extends AbstractService<Mesa, Integer, MesaFacade> {
     }
 
     public Mesa buscaPorNombreMesa(String nombreMesa) {
-        return mesaFacade.buscaPorNombreMesa(nombreMesa);
+        return mesaFacade.buscaPorNombreMesa(nombreMesa, procesoActivoId());
     }
 
     // ----- API basada en DTO -----
@@ -151,8 +126,19 @@ public class MesaService extends AbstractService<Mesa, Integer, MesaFacade> {
         return MesaDTO.fromEntity(mesaFacade.find(id));
     }
 
+    /** Mesas vigentes del proceso activo. Las de otros procesos no se mezclan. */
     public List<MesaDTO> listarDTOs() {
-        return mapearLista(mesaFacade.findAll());
+        return listarDTOsActivasConUbicacion();
+    }
+
+    /** Mesas vigentes de un proceso, sea o no el activo (consulta de escrutinios anteriores). */
+    public List<MesaDTO> listarDTOsPorProceso(Integer procesoId) {
+        return mapearLista(mesaFacade.listarActivasConUbicacion(procesoId));
+    }
+
+    private Integer procesoActivoId() {
+        ProcesoElectoral activo = procesoElectoralFacade.getActivo();
+        return activo != null ? activo.getId() : null;
     }
 
     public List<MesaDTO> listarDTOsPorRecintos(List<Recinto> recintos) {
@@ -163,9 +149,9 @@ public class MesaService extends AbstractService<Mesa, Integer, MesaFacade> {
         return mapearLista(mesaFacade.listarPorRecinto(recintoId));
     }
 
-    /** Datos planos para la selección y filtrado de mesas en pantallas JSF. */
+    /** Mesas del proceso activo: datos planos para la selección y filtrado en pantallas JSF. */
     public List<MesaDTO> listarDTOsActivasConUbicacion() {
-        return mapearLista(mesaFacade.listarActivasConUbicacion());
+        return mapearLista(mesaFacade.listarActivasConUbicacion(procesoActivoId()));
     }
 
     public List<MesaDTO> listarDTOsPorRecintoYProceso(Integer recintoId, Integer procesoId) {
@@ -176,27 +162,13 @@ public class MesaService extends AbstractService<Mesa, Integer, MesaFacade> {
         return MesaDTO.fromEntity(mesaFacade.buscarDetallePorId(mesaId));
     }
 
-    public List<MesaDTO> listarDTOsEscrutadas(EstadoTarea estadoTarea) {
-        return mapearLista(mesaFacade.mesasEscrutadas(estadoTarea));
-    }
-
-    /**
-     * Variante que rellena el flag {@code tieneDocumentos} en cada DTO antes
-     * de retornar (idéntico patrón a {@code IglesiaService.listarDTOsConFlagDocumentos}).
-     */
-    public List<MesaDTO> listarDTOsConFlagDocumentos(Integer tipoDocumentoId) {
-        List<Mesa> mesas = mesaFacade.findAll();
-        marcarConTieneDocumentos(mesas, tipoDocumentoId);
-        return mapearLista(mesas);
-    }
-
     /**
      * Persiste la mesa descrita por el DTO. Resuelve {@code recinto} y
      * {@code ubicacion} a partir de los ids embebidos. Si el id es null crea,
      * si no hidrata la entidad existente con los campos del DTO.
      */
     @RolesAllowed({ ROL_ADMINISTRADOR, ROL_TRIBUNAL })
-    @RequiereProcesoAbierto
+    @RequiereProcesoAbierto(enPreparacion = true)
     public MesaDTO guardarDesdeDTO(MesaDTO dto) {
         if (dto == null) {
             return null;
@@ -207,7 +179,12 @@ public class MesaService extends AbstractService<Mesa, Integer, MesaFacade> {
                 ? geograpFacade.find(dto.getUbicacionId()) : null;
 
         if (dto.getId() == null) {
+            if (recinto == null) {
+                throw new NegocioException(Constantes.getMensaje("recintos.mesas.mensaje.seleccionar.recinto"));
+            }
+            procesoElectoralService.exigirEditable(recinto.getProcesoId());
             Mesa nueva = dto.toEntity();
+            nueva.setProcesoId(recinto.getProcesoId());
             nueva.setRecinto(recinto);
             nueva.setUbicacion(ubicacion);
             // El responsable es el usuario del Presidente de Mesa: lo asigna JRV al completar la junta.
@@ -218,6 +195,7 @@ public class MesaService extends AbstractService<Mesa, Integer, MesaFacade> {
         if (actual == null) {
             return null;
         }
+        procesoElectoralService.exigirEditable(actual.getProcesoId());
         // Recintos solo edita el nombre. El recinto no cambia desde aquí (la pantalla no lo ofrece y
         // movería el padrón a otra ubicación); el responsable lo administra JRV (de él depende que la
         // junta figure completada y el acceso del Presidente); estado, votos, ausentismo y
@@ -233,7 +211,7 @@ public class MesaService extends AbstractService<Mesa, Integer, MesaFacade> {
      * una mesa con escrutinio no se elimina.
      */
     @RolesAllowed({ ROL_ADMINISTRADOR, ROL_TRIBUNAL })
-    @RequiereProcesoAbierto
+    @RequiereProcesoAbierto(enPreparacion = true)
     public MesaDTO eliminarPorId(Integer id) {
         if (id == null) {
             return null;
@@ -242,6 +220,7 @@ public class MesaService extends AbstractService<Mesa, Integer, MesaFacade> {
         if (m == null) {
             return null;
         }
+        procesoElectoralService.exigirEditable(m.getProcesoId());
         validarSinUsoEnProcesoActivo(m);
         return MesaDTO.fromEntity(mesaFacade.delete(m));
     }
@@ -264,13 +243,6 @@ public class MesaService extends AbstractService<Mesa, Integer, MesaFacade> {
         }
     }
 
-    public MesaDTO buscarDTOPorNombre(String nombre) {
-        if (nombre == null || nombre.isEmpty()) {
-            return null;
-        }
-        return MesaDTO.fromEntity(mesaFacade.buscaPorNombreMesa(nombre));
-    }
-
     private List<MesaDTO> mapearLista(List<Mesa> mesas) {
         List<MesaDTO> resultado = new ArrayList<>();
         if (mesas == null) {
@@ -282,39 +254,4 @@ public class MesaService extends AbstractService<Mesa, Integer, MesaFacade> {
         return resultado;
     }
 
-    /**
-     * Calcula el porcentaje de mesas escrutadas (estado COMPLETADO) sobre el
-     * total de mesas activas. Retorna 0 si no hay mesas o si no hay
-     * escrutadas. Trunca a entero (mantiene el comportamiento previo del
-     * controller).
-     */
-    /**
-     * Marca cada mesa con su flag {@code tieneDocumentos} consultando si
-     * existe al menos un documento del tipo dado vinculado a su id. Modifica
-     * la lista in-place; no persiste cambios. No-op si la lista es null o
-     * vacía.
-     */
-    /**
-     * Marca el flag {@code tieneDocumentos} en cada mesa con una sola query
-     * agregada (igual optimización que {@code IglesiaService}). Reemplaza el
-     * patrón N+1 anterior.
-     */
-    public void marcarConTieneDocumentos(List<Mesa> mesas, Integer tipoDocumentoId) {
-        if (mesas == null || mesas.isEmpty() || tipoDocumentoId == null) {
-            return;
-        }
-        java.util.Set<Integer> idsConDocs = documentoFacade.getEntidadesIdsConDocumentos(tipoDocumentoId);
-        for (Mesa mesa : mesas) {
-            mesa.setTieneDocumentos(idsConDocs.contains(mesa.getId()));
-        }
-    }
-
-    public float calcularPorcentajeEscrutado() {
-        List<Mesa> total = mesaFacade.findAll();
-        List<Mesa> escrutadas = mesaFacade.mesasEscrutadas(EstadoTarea.COMPLETADO);
-        if (total == null || total.isEmpty() || escrutadas == null || escrutadas.isEmpty()) {
-            return 0f;
-        }
-        return (escrutadas.size() * 100f) / total.size();
-    }
 }

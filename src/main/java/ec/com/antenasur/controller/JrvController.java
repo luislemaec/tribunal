@@ -46,6 +46,9 @@ public class JrvController implements Serializable {
 	private EstadoJuntaDTO estadoJunta = new EstadoJuntaDTO(false, 0, MiembroJRVService.DIGNIDADES_OBLIGATORIAS);
 
 	@Inject
+	private NotificadorAcceso notificadorAcceso;
+
+	@Inject
 	private LoginBean loginBean;
 
 	@Inject
@@ -355,30 +358,20 @@ public class JrvController implements Serializable {
 	}
 
 	/**
-	 * Correo al Presidente con su usuario. Una cuenta nueva usa la cédula como clave inicial y el
-	 * sistema le exige cambiarla al ingresar; una cuenta existente conserva su clave. Un fallo del
-	 * correo no deshace la junta: se avisa y queda en la bitácora.
+	 * Correo al Presidente con su usuario. Si aún no definió su clave recibe un enlace de un solo uso; si
+	 * ya la tiene, la conserva. Un fallo del correo no deshace la junta: se avisa y queda en la bitácora.
 	 */
 	private void notificarPresidente(MiembroJRVService.ResultadoCompletar r) {
 		boolean enviado = false;
 		try {
-			String clave = r.cuentaNueva()
-					? "<p><strong>Contrase&ntilde;a inicial:</strong> su n&uacute;mero de c&eacute;dula. "
-							+ "Al ingresar por primera vez el sistema le pedir&aacute; cambiarla por una nueva.</p>"
-					: "<p><strong>Contrase&ntilde;a:</strong> la que usa actualmente en el sistema. Si no la "
-							+ "recuerda, use la opci&oacute;n &laquo;&iquest;Olvid&oacute; su contrase&ntilde;a?&raquo; "
-							+ "en la pantalla de ingreso.</p>";
-			String html = "<p><strong>Estimado/a " + html(r.nombres()) + "</strong></p>"
-					+ "<p>Ha sido designado/a <strong>Presidente/a de la Junta Receptora del Voto</strong> de la "
-					+ "<strong>" + html(r.mesa()) + "</strong> del recinto <strong>" + html(r.recinto())
-					+ "</strong> para el proceso electoral <strong>" + html(r.proceso()) + "</strong>.</p>"
+			String introduccion = "<p>Ha sido designado/a <strong>Presidente/a de la Junta Receptora del Voto</strong> "
+					+ "de la <strong>" + NotificadorAcceso.html(r.mesa()) + "</strong> del recinto <strong>"
+					+ NotificadorAcceso.html(r.recinto()) + "</strong> para el proceso electoral <strong>"
+					+ NotificadorAcceso.html(r.proceso()) + "</strong>.</p>"
 					+ "<p>Con su usuario podr&aacute; registrar la apertura, el escrutinio y el cierre de su mesa "
-					+ "en el Sistema del Tribunal Electoral (TEC).</p>"
-					+ "<p><strong>Usuario:</strong> " + html(r.usuario()) + "</p>" + clave
-					+ "<p>Por su seguridad, no comparta su usuario ni su contrase&ntilde;a.</p>"
-					+ Constantes.FIRMA_CORREO;
-			enviado = ec.com.antenasur.util.SendEmail.correoAdjunto(List.of(r.correo()),
-					"Designación como Presidente de Mesa", html, Constantes.getPathLogo());
+					+ "en el Sistema del Tribunal Electoral (TEC).</p>";
+			enviado = notificadorAcceso.notificar(r.usuarioId(), r.usuario(), r.correo(), r.nombres(),
+					"Designación como Presidente de Mesa", introduccion).enviado();
 		} catch (Exception e) {
 			log.warn("No se pudo enviar el correo al Presidente de Mesa {}", r.usuario(), e);
 		}
@@ -392,13 +385,6 @@ public class JrvController implements Serializable {
 		} catch (Exception e) {
 			log.warn("No se pudo registrar en la bitácora la notificación al Presidente", e);
 		}
-	}
-
-	private static String html(String valor) {
-		if (valor == null) {
-			return "";
-		}
-		return valor.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
 	}
 
 	// ---------------------------------------------------------------------------------------

@@ -775,8 +775,9 @@ public class IglesiaPersonaService extends AbstractService<IglesiaPersona, Integ
 	}
 
 	/**
-	 * Iglesias (de las indicadas) que ya están en el padrón del proceso electoral activo: sus
-	 * miembros no se pueden modificar. La pantalla lo usa para avisar y deshabilitar acciones.
+	 * Iglesias (de las indicadas) que ya están en el padrón del proceso electoral activo y abierto: sus
+	 * miembros no se pueden modificar. Con el proceso cerrado el padrón ya cumplió su función y los
+	 * miembros se pueden corregir (bajas, cambios de iglesia) hasta el proceso siguiente. La pantalla lo usa para avisar y deshabilitar acciones.
 	 */
 	public Set<Integer> iglesiasEnPadronActivo(Collection<Integer> iglesiaIds) {
 		return iglesiaPersonaFacade.iglesiasEnPadronActivo(iglesiaIds);
@@ -787,7 +788,7 @@ public class IglesiaPersonaService extends AbstractService<IglesiaPersona, Integ
 	}
 
 	/**
-	 * Regla única: si una iglesia ya fue agregada al padrón del proceso activo, sus miembros no
+	 * Regla única: si una iglesia ya fue agregada al padrón del proceso activo y abierto, sus miembros no
 	 * se pueden agregar, editar, habilitar, deshabilitar, revisar, regularizar ni dar de baja,
 	 * para ningún rol (incluidos Administrador y Tribunal), desde la web o la App. Para
 	 * corregirlos hay que retirar primero la iglesia del padrón.

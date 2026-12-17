@@ -146,6 +146,9 @@ public class ActaActualizacionMiembrosService {
         if (requiereProceso && (proceso == null || proceso.getId() == null)) {
             throw new NegocioException(Constantes.getMensaje("actaActualizacion.error.proceso"));
         }
+        if (requiereProceso) {
+            procesoElectoralService.exigirConvocado();
+        }
         int[] progreso = iglesiaPersonaService.calcularProgresoActualizacion(iglesiaId);
         List<IglesiaPersonaDTO> miembros = iglesiaPersonaService.listarDTOsPorIglesia(iglesiaId);
         return new ContextoActa(usuario, iglesia, proceso, progreso, miembros,

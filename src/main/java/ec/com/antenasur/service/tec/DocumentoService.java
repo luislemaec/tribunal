@@ -113,6 +113,7 @@ public class DocumentoService extends AbstractService<Documentos, Integer, Docum
                 || documento.getRecinto() == null || documento.getMesa().getRecinto() == null
                 || !java.util.Objects.equals(mesaId, documento.getMesa().getId())
                 || !java.util.Objects.equals(procesoId, documento.getProceso().getId())
+                || !documento.getMesa().esDelProceso(procesoId)
                 || !java.util.Objects.equals(recintoId, documento.getRecinto().getId())
                 || !java.util.Objects.equals(recintoId, documento.getMesa().getRecinto().getId())) {
             throw new ec.com.antenasur.exception.NegocioException(ec.com.antenasur.util.Constantes.getMensaje("reportesMesa.error.seleccion"));

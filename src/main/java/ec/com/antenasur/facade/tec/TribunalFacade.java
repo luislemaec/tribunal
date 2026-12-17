@@ -8,7 +8,6 @@ package ec.com.antenasur.facade.tec;
 import java.util.List;
 
 import jakarta.ejb.Stateless;
-import jakarta.persistence.NoResultException;
 import jakarta.persistence.TypedQuery;
 
 import ec.com.antenasur.model.tec.Tribunal;
@@ -36,30 +35,22 @@ public class TribunalFacade extends AbstractFacade<Tribunal, Integer> {
         return getRegistrosActivosPorProceso(null);
     }
 
+    /** Autoridades vigentes del proceso; lista vacía (nunca null) si aún no tiene, como en uno nuevo. */
     public List<Tribunal> getRegistrosActivosPorProceso(ProcesoElectoral proceso) {
-        try {
-            String sql = HQL + " INNER JOIN FETCH t.cargo c"
-                    + " INNER JOIN FETCH t.iglesiaPersona ip"
-                    + " LEFT JOIN FETCH ip.persona p"
-                    + " LEFT JOIN FETCH ip.iglesia i"
-                    + " WHERE " + ACTIVOS;
-            if (proceso != null) {
-                sql += " AND t.proceso = :proceso";
-            }
-            sql += " ORDER BY c.orden, t.id";
-            TypedQuery<Tribunal> query = super.getEntityManager().createQuery(sql, Tribunal.class);
-            if (proceso != null) {
-                query.setParameter("proceso", proceso);
-            }
-            List<Tribunal> result = query.getResultList();
-            if (result.size() > 0) {
-                return result;
-            }
-        } catch (NoResultException e) {
-            e.printStackTrace();
-            return null;
+        String sql = HQL + " INNER JOIN FETCH t.cargo c"
+                + " INNER JOIN FETCH t.iglesiaPersona ip"
+                + " LEFT JOIN FETCH ip.persona p"
+                + " LEFT JOIN FETCH ip.iglesia i"
+                + " WHERE " + ACTIVOS;
+        if (proceso != null) {
+            sql += " AND t.proceso = :proceso";
         }
-        return null;
+        sql += " ORDER BY c.orden, t.id";
+        TypedQuery<Tribunal> query = super.getEntityManager().createQuery(sql, Tribunal.class);
+        if (proceso != null) {
+            query.setParameter("proceso", proceso);
+        }
+        return query.getResultList();
     }
 
     /** Busca el registro lógico de un cargo, incluso si fue dado de baja. */
@@ -88,15 +79,27 @@ public class TribunalFacade extends AbstractFacade<Tribunal, Integer> {
     }
 
     /** Indica si la persona conserva otra designacion activa en el Tribunal. */
-    public boolean existeAutoridadActivaPorPersona(Integer personaId) {
+    public boolean existeAutoridadActivaPorPersona(Integer personaId, boolean soloProcesoActivo) {
         if (personaId == null) {
             return false;
         }
         TypedQuery<Long> query = super.getEntityManager().createQuery(
                 "SELECT COUNT(t.id) FROM Tribunal t WHERE t.estado = TRUE "
-                + "AND t.iglesiaPersona.persona.id = :personaId", Long.class);
+                + "AND t.iglesiaPersona.persona.id = :personaId"
+                + (soloProcesoActivo ? " AND t.proceso.activo = TRUE" : ""), Long.class);
         query.setParameter("personaId", personaId);
         return query.getSingleResult() > 0;
+    }
+
+    /** Autoridades de otros procesos que no tienen ningún cargo en el indicado. */
+    public List<ec.com.antenasur.model.Persona> personasQueNoContinuan(Integer procesoId) {
+        return super.getEntityManager().createQuery(
+                "SELECT DISTINCT p FROM Tribunal t JOIN t.iglesiaPersona ip JOIN ip.persona p"
+                + " WHERE t.estado = TRUE AND t.proceso.id <> :procesoId AND p.id NOT IN ("
+                + "SELECT p2.id FROM Tribunal t2 JOIN t2.iglesiaPersona ip2 JOIN ip2.persona p2"
+                + " WHERE t2.estado = TRUE AND t2.proceso.id = :procesoId)",
+                ec.com.antenasur.model.Persona.class)
+                .setParameter("procesoId", procesoId).getResultList();
     }
 
 }

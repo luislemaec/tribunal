@@ -32,6 +32,29 @@ public class ProcesoElectoralFacade extends AbstractFacade<ProcesoElectoral, Int
         }
     }
 
+    /** El proceso ya tiene padrón, listas, candidatos, juntas o escrutinio, o su padrón se publicó. */
+    public boolean tieneDatosElectorales(Integer procesoId) {
+        for (String condicion : List.of(
+                "ProcesoElectoral x WHERE x.estadoPadron <> ec.com.antenasur.enums.EstadoPadron.EN_ELABORACION AND x.id",
+                "Padron x WHERE x.estado = TRUE AND x.proceso.id",
+                "Lista x WHERE x.estado = TRUE AND x.procesoId",
+                "Candidato x WHERE x.estado = TRUE AND x.proceso.id",
+                "MiembroJRV x WHERE x.estado = TRUE AND x.proceso.id",
+                "EscrutinioCabecera x WHERE x.estado = TRUE AND x.proceso.id")) {
+            if (getEntityManager().createQuery("SELECT COUNT(x.id) FROM " + condicion + " = :proceso", Long.class)
+                    .setParameter("proceso", procesoId).getSingleResult() > 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Procesos cerrados por el Tribunal que ya no son el activo, del más reciente al más antiguo. */
+    public List<ProcesoElectoral> listarCerradosNoActivos() {
+        return getEntityManager().createQuery("SELECT p FROM ProcesoElectoral p WHERE p.cerrado = TRUE"
+                + " AND COALESCE(p.activo, FALSE) = FALSE ORDER BY p.id DESC", ProcesoElectoral.class).getResultList();
+    }
+
     /**
      * Proceso activo bloqueado para escritura (cierre y reapertura): serializa las operaciones del
      * Tribunal sobre el mismo proceso y relee su estado actual. Null si no hay proceso activo.

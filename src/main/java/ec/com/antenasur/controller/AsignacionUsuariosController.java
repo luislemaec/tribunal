@@ -31,7 +31,6 @@ import ec.com.antenasur.service.UsuarioService;
 import ec.com.antenasur.service.tec.CronogramaService;
 import ec.com.antenasur.util.Constantes;
 import ec.com.antenasur.util.JsfUtil;
-import ec.com.antenasur.util.SendEmail;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
@@ -58,6 +57,9 @@ public class AsignacionUsuariosController implements Serializable {
     private static final String ESTADO_TODAS = "TODAS";
     private static final String ESTADO_CON_ADMIN = "CON_ADMIN";
     private static final String ESTADO_SIN_ADMIN = "SIN_ADMIN";
+
+    @Inject
+    private NotificadorAcceso notificadorAcceso;
 
     @Inject
     private ProcesoBean procesoBean;
@@ -560,12 +562,7 @@ public class AsignacionUsuariosController implements Serializable {
                         + (previo != null ? " (anterior: " + previo.getUsername() + ")" : ""));
             } catch (Exception ignored) { /* nunca interrumpir */ }
 
-            try {
-                enviarCorreoBienvenida(creado);
-            } catch (Exception e) {
-                log.warn("Error al enviar correo de bienvenida a {}", creado.getUsername(), e);
-                JsfUtil.addWarningMessage("Usuario creado, pero el correo de bienvenida no pudo enviarse.");
-            }
+            enviarCorreoBienvenida(creado);
 
             // 5) Mensajes informativos
             if (esReasignacion) {
@@ -605,26 +602,24 @@ public class AsignacionUsuariosController implements Serializable {
         return null;
     }
 
+    /** Un fallo del correo no deshace la asignación: se avisa para entregar el enlace desde Usuarios. */
     private void enviarCorreoBienvenida(UsuarioDTO usuario) {
-        if (usuario == null || usuario.getCorreo() == null || usuario.getCorreo().trim().isEmpty()) {
-            return;
-        }
-        String html = "<p><strong>Estimado/a " + usuario.getPersonaNombres() + "</strong></p>"
-                + "<p>Se le ha asignado como administrador de la iglesia "
-                + "<strong>" + iglesiaSeleccionada.getNombre() + "</strong>"
-                + " en el Sistema Electoral.</p>"
-                + "<p>Datos de acceso:</p>"
-                + "<p><strong>Usuario:</strong> " + usuario.getUsername() + "</p>"
-                + "<p><strong>Contraseña:</strong> " + usuario.getPersonaDocumento() + "</p>"
-                + Constantes.FIRMA_CORREO;
-        List<String> destinos = new ArrayList<>();
-        destinos.add(usuario.getCorreo());
+        String correo = usuario.getCorreo() == null ? "" : usuario.getCorreo();
+        boolean enviado = false;
         try {
-			SendEmail.correoAdjunto(destinos, "Asignación como administrador de iglesia", html, Constantes.getPathLogo());
-		} catch (Exception e) {
-			// TODO Auto-generated catch block
-			e.printStackTrace();
-		}
+            enviado = notificadorAcceso.notificar(usuario.getId(), usuario.getUsername(), correo,
+                    usuario.getPersonaNombres(), "Asignación como administrador de iglesia",
+                    "<p>Se le ha asignado como administrador de la iglesia <strong>"
+                            + NotificadorAcceso.html(iglesiaSeleccionada.getNombre())
+                            + "</strong> en el Sistema Electoral.</p>").enviado();
+        } catch (Exception e) {
+            log.warn("Error al enviar correo de bienvenida a {}", usuario.getUsername(), e);
+        }
+        if (enviado) {
+            JsfUtil.addInfoMessageFromBundle("acceso.correo.enviado", correo);
+        } else {
+            JsfUtil.addWarningMessageFromBundle("acceso.correo.fallido", correo);
+        }
     }
 
     private void rechazar(String mensaje) {

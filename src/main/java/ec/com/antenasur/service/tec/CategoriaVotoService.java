@@ -69,6 +69,9 @@ public class CategoriaVotoService extends AbstractService<CategoriaVoto, Integer
         if (lista == null || lista.getId() == null || procesoId == null) {
             throw new IllegalStateException("No se pudo determinar la lista o el proceso electoral.");
         }
+        if (!procesoId.equals(lista.getProcesoId())) {
+            throw new IllegalStateException("La lista pertenece a otro proceso electoral.");
+        }
         ProcesoElectoral proceso = procesoElectoralFacade.find(procesoId);
         if (proceso == null) {
             throw new IllegalStateException("El proceso electoral seleccionado no existe.");
@@ -107,18 +110,6 @@ public class CategoriaVotoService extends AbstractService<CategoriaVoto, Integer
         return persistida;
     }
 
-    /** Propaga nombre y número a todas las categorías históricas de la lista. */
-    public void actualizarCategoriasLista(Lista lista) {
-        if (lista == null || lista.getId() == null) {
-            return;
-        }
-        for (CategoriaVoto categoria : categoriaVotoFacade
-                .buscarPorListaIncluyendoInactivas(lista.getId())) {
-            actualizarDatos(categoria, lista);
-            categoriaVotoFacade.edit(categoria);
-        }
-    }
-
     public void desactivarCategoriasLista(Integer listaId) {
         for (CategoriaVoto categoria : categoriaVotoFacade.buscarPorListaIncluyendoInactivas(listaId)) {
             if (Boolean.TRUE.equals(categoria.getEstado())) {
@@ -131,16 +122,16 @@ public class CategoriaVotoService extends AbstractService<CategoriaVoto, Integer
         }
     }
 
-    /** Garantiza categorías al activar un proceso electoral nuevo. */
+    /**
+     * Garantiza las categorías de voto de las listas del propio proceso. Un proceso nuevo empieza sin
+     * listas: no hereda las de otro.
+     */
     public void sincronizarListasVigentes(ProcesoElectoral proceso) {
         if (proceso == null || proceso.getId() == null) {
             return;
         }
-        List<Lista> listas = listaFacade.findAll();
-        if (listas != null) {
-            for (Lista lista : listas) {
-                sincronizarLista(lista, proceso.getId());
-            }
+        for (Lista lista : listaFacade.listarPorProceso(proceso.getId())) {
+            sincronizarLista(lista, proceso.getId());
         }
     }
 

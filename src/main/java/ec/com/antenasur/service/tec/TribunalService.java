@@ -120,6 +120,7 @@ public class TribunalService extends AbstractService<Tribunal, Integer, Tribunal
                 ? iglesiaPersonaFacade.find(dto.getIglesiaPersona().getId()) : null;
 
         validarAsignacion(proceso, cargo, ip);
+        exigirProcesoActivo(proceso);
         Rol rolTribunal = rolFacade.buscaPorNombre("SITEC-" + Constantes.getRolTribunal());
         if (rolTribunal == null || !Boolean.TRUE.equals(rolTribunal.getEstado())) {
             throw new NegocioException("autoridades.mensaje.rol.no.configurado");
@@ -130,6 +131,9 @@ public class TribunalService extends AbstractService<Tribunal, Integer, Tribunal
         if (dto.getId() != null && actual == null) {
             throw new NegocioException("autoridades.mensaje.no.disponible");
         }
+        if (actual != null) {
+            exigirProcesoActivo(actual.getProceso());
+        }
         if (registroLogico != null && (actual == null || !actual.getId().equals(registroLogico.getId()))
                 && Boolean.TRUE.equals(registroLogico.getEstado())) {
             throw new NegocioException("autoridades.mensaje.cargo.duplicado");
@@ -137,6 +141,7 @@ public class TribunalService extends AbstractService<Tribunal, Integer, Tribunal
 
         ResultadoProvisionUsuarioDTO provision = usuarioService.provisionarUsuarioExistenteConRol(
                 ip.getPersona(), dto.getCorreoAutoridad(), rolTribunal);
+        boolean faltabanCargos = contarCargosPendientes(proceso.getId()) > 0;
         Tribunal persistido;
 
         if (dto.getId() == null) {
@@ -161,7 +166,7 @@ public class TribunalService extends AbstractService<Tribunal, Integer, Tribunal
             actual.setIglesiaPersona(ip);
             persistido = tribunalFacade.edit(actual);
             if (personaAnteriorId != null && !personaAnteriorId.equals(ip.getPersona().getId())
-                    && !tribunalFacade.existeAutoridadActivaPorPersona(personaAnteriorId)) {
+                    && !conservaRolTribunal(personaAnteriorId, proceso.getId())) {
                 usuarioService.retirarRolDePersonaSiNoTieneOtrosRoles(personaAnterior, rolTribunal);
             }
         }
@@ -169,6 +174,18 @@ public class TribunalService extends AbstractService<Tribunal, Integer, Tribunal
         resultado.setCorreoAutoridad(provision.getUsuario().getCorreo());
         resultado.setUsuarioReutilizado(provision.isReutilizado());
         resultado.setUsuarioReactivado(provision.isReactivado());
+        resultado.setUsuarioId(provision.getUsuario().getId());
+        resultado.setUsuarioNombre(provision.getUsuario().getUsername());
+        // Solo al completar el último cargo: así el proceso nunca queda sin usuarios del Tribunal.
+        if (faltabanCargos && contarCargosPendientes(proceso.getId()) == 0) {
+            int retirados = 0;
+            for (Persona persona : tribunalFacade.personasQueNoContinuan(proceso.getId())) {
+                if (usuarioService.retirarRolDePersonaSiNoTieneOtrosRoles(persona, rolTribunal)) {
+                    retirados++;
+                }
+            }
+            resultado.setRolesRetirados(retirados);
+        }
         return resultado;
     }
 
@@ -259,11 +276,12 @@ public class TribunalService extends AbstractService<Tribunal, Integer, Tribunal
             if (id == null) return null;
             Tribunal t = tribunalFacade.find(id);
             if (t == null) return null;
+            exigirProcesoActivo(t.getProceso());
             Persona persona = t.getIglesiaPersona() != null ? t.getIglesiaPersona().getPersona() : null;
             TribunalDTO eliminado = TribunalDTO.fromEntity(tribunalFacade.delete(t));
             Rol rolTribunal = rolFacade.buscaPorNombre("SITEC-" + Constantes.getRolTribunal());
             if (persona != null && rolTribunal != null
-                    && !tribunalFacade.existeAutoridadActivaPorPersona(persona.getId())) {
+                    && !conservaRolTribunal(persona.getId(), t.getProceso().getId())) {
                 usuarioService.retirarRolDePersonaSiNoTieneOtrosRoles(persona, rolTribunal);
             }
             return eliminado;
@@ -278,6 +296,39 @@ public class TribunalService extends AbstractService<Tribunal, Integer, Tribunal
         if (entidades == null) return resultado;
         for (Tribunal t : entidades) resultado.add(TribunalDTO.fromEntity(t));
         return resultado;
+    }
+
+    /**
+     * Cargos del Tribunal sin autoridad en el proceso. Cada proceso tiene las suyas: uno nuevo empieza
+     * sin ninguna y el sistema pide registrarlas.
+     */
+    @RolesAllowed({"SITEC-Administrador", "SITEC-Tribunal", "SITEC-IglesiaAdmin", "SITEC-Presidente-mesa"})
+    public long contarCargosPendientes(Integer procesoId) {
+        ProcesoElectoral proceso = procesoId != null ? procesoElectoralFacade.find(procesoId) : null;
+        List<CatalogoGeneral> cargos = catalogoFacade.listaCatalogoHijo(CARGO_PADRE_AUTORIDADES_TRIBUNAL);
+        if (proceso == null || cargos == null) {
+            return 0L;
+        }
+        java.util.Set<Integer> asignados = new java.util.HashSet<>();
+        for (Tribunal t : tribunalFacade.getRegistrosActivosPorProceso(proceso)) {
+            asignados.add(t.getCargo().getId());
+        }
+        return cargos.stream().filter(c -> !asignados.contains(c.getId())).count();
+    }
+
+    /** Mientras falten cargos en el proceso, las autoridades de los anteriores conservan el acceso. */
+    private boolean conservaRolTribunal(Integer personaId, Integer procesoId) {
+        return tribunalFacade.existeAutoridadActivaPorPersona(personaId, contarCargosPendientes(procesoId) == 0);
+    }
+
+    /**
+     * Las autoridades de otros procesos quedan como están. En el activo se pueden corregir aunque esté
+     * cerrado: las actas del cierre se vuelven a generar con el firmante corregido.
+     */
+    private void exigirProcesoActivo(ProcesoElectoral proceso) {
+        if (proceso == null || !Boolean.TRUE.equals(proceso.getActivo())) {
+            throw new NegocioException("autoridades.mensaje.proceso.anterior");
+        }
     }
 
     private void validarAsignacion(ProcesoElectoral proceso, CatalogoGeneral cargo, IglesiaPersona iglesiaPersona) {

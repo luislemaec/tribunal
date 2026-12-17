@@ -29,6 +29,10 @@ public class TribunalDTO implements Serializable {
     private String correoAutoridad;
     private Boolean usuarioReutilizado;
     private Boolean usuarioReactivado;
+    private Integer usuarioId;
+    private String usuarioNombre;
+    /** Autoridades de otros procesos a las que se retiró el rol al completar los cargos de este. */
+    private int rolesRetirados;
 
     public static TribunalDTO fromEntity(Tribunal t) {
         if (t == null) {

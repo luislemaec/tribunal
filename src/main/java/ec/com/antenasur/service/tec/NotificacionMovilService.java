@@ -103,7 +103,9 @@ public class NotificacionMovilService {
             return eventos;
         }
         ProcesoElectoral proceso = procesoElectoralService.getActivo();
-        if (proceso == null || proceso.getId() == null) {
+        // En preparación no se avisa: sus fases todavía no habilitan nada.
+        if (proceso == null || proceso.getId() == null
+                || proceso.getEstadoProceso() == ec.com.antenasur.enums.EstadoProceso.EN_PREPARACION) {
             return eventos;
         }
         for (CronogramaFaseDTO fase : cronogramaService.listarDTOsPorProceso(proceso.getId())) {

@@ -11,9 +11,15 @@ import java.lang.annotation.Target;
  * (solo lectura). La aplica {@link ProcesoAbiertoInterceptor}, declarado con {@code @Interceptors}
  * en el servicio. Solo vale en métodos públicos invocados desde fuera del bean (no en llamadas
  * internas del propio servicio).
+ *
+ * <p>También exige que el proceso esté convocado, salvo en lo que se configura En preparación
+ * ({@link #enPreparacion()}: mesas).
  */
 @Documented
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.METHOD)
 public @interface RequiereProcesoAbierto {
+
+    /** La operación es parte de la preparación: se permite antes de convocar. */
+    boolean enPreparacion() default false;
 }

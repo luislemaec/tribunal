@@ -9,6 +9,7 @@ import jakarta.ejb.Stateless;
 import jakarta.inject.Inject;
 
 import ec.com.antenasur.dto.LugarVotacionPublicoDTO;
+import ec.com.antenasur.enums.EstadoPadron;
 import ec.com.antenasur.enums.FaseElectoral;
 import ec.com.antenasur.facade.tec.CronogramaFaseFacade;
 import ec.com.antenasur.facade.tec.ProcesoElectoralFacade;
@@ -31,7 +32,8 @@ import lombok.extern.slf4j.Slf4j;
  * página sin sesión e índice por cédula (V13).
  *
  * <p>Disponibilidad (web y App): hasta el fin del sufragio o hasta que el Tribunal cierre el proceso,
- * lo que ocurra primero ({@link #cierreConsulta()}). Vuelve a abrirse sola con el siguiente proceso.
+ * lo que ocurra primero ({@link #cierreConsulta()}). Vuelve a abrirse con el siguiente proceso, cuando su
+ * padrón pasa a Preliminar ({@link #isSinPublicar()}).
  */
 @Slf4j
 @Stateless
@@ -40,7 +42,7 @@ public class ConsultaLugarVotacionService {
 
     private static final Pattern CEDULA = Pattern.compile("\\d{10}");
 
-    public enum Estado { ENCONTRADO, NO_ENCONTRADO, CEDULA_INVALIDA, LIMITE, OCUPADO, VERIFICACION, SIN_PROCESO, CERRADA }
+    public enum Estado { ENCONTRADO, NO_ENCONTRADO, CEDULA_INVALIDA, LIMITE, OCUPADO, VERIFICACION, SIN_PROCESO, SIN_PUBLICAR, CERRADA }
 
     public record Resultado(Estado estado, LugarVotacionPublicoDTO lugar) {
         static Resultado de(Estado estado) {
@@ -88,6 +90,9 @@ public class ConsultaLugarVotacionService {
     public Resultado consultar(String cedulaIngresada, String ip, Verificacion verificacion) {
         if (isCerrada()) {
             return Resultado.de(Estado.CERRADA);
+        }
+        if (isSinPublicar()) {
+            return Resultado.de(Estado.SIN_PUBLICAR);
         }
         int consultas = limite.registrar(ip);
         if (!LimiteConsultaLugarVotacion.permitida(consultas)) {
@@ -139,7 +144,7 @@ public class ConsultaLugarVotacionService {
     }
 
     /** Último cierre de la consulta leído y cuándo (caché de 60 s: el día del sufragio llegan miles de consultas). */
-    private record FinLeido(java.util.Date fin, long leidoEn) {
+    private record FinLeido(java.util.Date fin, EstadoPadron padron, long leidoEn) {
     }
 
     private static volatile FinLeido finLeido;
@@ -151,10 +156,25 @@ public class ConsultaLugarVotacionService {
      * sigue abierto y sin esa fase).
      */
     public java.util.Date cierreConsulta() {
+        return leer().fin();
+    }
+
+    /** El padrón del proceso activo sigue En elaboración: ni la web ni la App lo consultan todavía. */
+    public boolean isSinPublicar() {
+        EstadoPadron padron = leer().padron();
+        return padron != null && !padron.isPublicado();
+    }
+
+    /** El padrón es Preliminar: la mesa informada todavía puede cambiar. */
+    public boolean isPreliminar() {
+        return leer().padron() == EstadoPadron.PRELIMINAR;
+    }
+
+    private FinLeido leer() {
         FinLeido previo = finLeido;
         long ahora = System.currentTimeMillis();
         if (previo != null && ahora - previo.leidoEn() < VIGENCIA_FIN_MS) {
-            return previo.fin();
+            return previo;
         }
         var proceso = procesoFacade.getActivo();
         CronogramaFase fase = proceso == null ? null
@@ -162,8 +182,9 @@ public class ConsultaLugarVotacionService {
         java.util.Date fin = primero(
                 fase != null && Boolean.TRUE.equals(fase.getEstado()) ? fase.getFechaFin() : null,
                 proceso != null && proceso.isProcesoCerrado() ? proceso.getFechaCierre() : null);
-        finLeido = new FinLeido(fin, ahora);
-        return fin;
+        FinLeido leido = new FinLeido(fin, proceso != null ? proceso.getEstadoPadron() : null, ahora);
+        finLeido = leido;
+        return leido;
     }
 
     /** Ya pasó {@link #cierreConsulta()}: ni la web ni la App consultan el padrón. */

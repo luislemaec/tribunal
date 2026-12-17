@@ -8,12 +8,13 @@ package ec.com.antenasur.facade.tec;
 import java.util.List;
 
 import jakarta.ejb.Stateless;
-import jakarta.persistence.NoResultException;
 import jakarta.persistence.TypedQuery;
 
+import ec.com.antenasur.dto.OrigenRecintosDTO;
 import ec.com.antenasur.model.Geograp;
 import ec.com.antenasur.model.tec.Recinto;
 import ec.com.antenasur.model.generic.AbstractFacade;
+import ec.com.antenasur.model.generic.EntidadAuditable;
 
 /**
  *
@@ -30,32 +31,53 @@ public class RecintoFacade extends AbstractFacade<Recinto, Integer> {
     }
 
 
-    /**
-     *
-     * @param nombreRecinto
-     * @return
-     */
-    public Recinto buscaRecintoPorNombre(String nombreRecinto) {
-        try {
-            String sql = HQL + " WHERE r.nombre=:nombreRecinto ";
-            TypedQuery<Recinto> query = super.getEntityManager().createQuery(sql, Recinto.class);
-            query.setParameter("nombreRecinto", nombreRecinto);
-            Recinto result = query.getSingleResult();
-            if (result != null) {
-                return result;
-            }
-        } catch (NoResultException e) {
-            return null;
+    /** Recintos vigentes del proceso, tengan o no mesas con padrón. */
+    public List<Recinto> listarDelProceso(Integer procesoId) {
+        if (procesoId == null) {
+            return java.util.Collections.emptyList();
         }
-        return null;
+        return getEntityManager().createQuery(HQL
+                + " LEFT JOIN FETCH r.ubicacion parroquia"
+                + " LEFT JOIN FETCH parroquia.geograp canton"
+                + " LEFT JOIN FETCH canton.geograp provincia"
+                + " WHERE r.procesoId = :procesoId AND r.estado = TRUE" + ORDENADO, Recinto.class)
+                .setParameter("procesoId", procesoId).getResultList();
     }
 
-    public List<Recinto> getRecintosPorParroquias(List<Geograp> parroquias) {
+    /** Procesos, salvo el indicado, con recintos que copiar: del más reciente al más antiguo. */
+    public List<OrigenRecintosDTO> listarOrigenes(Integer procesoDestinoId) {
+        return getEntityManager().createQuery("SELECT new ec.com.antenasur.dto.OrigenRecintosDTO(p.id, p.nombre,"
+                + " (SELECT COUNT(r.id) FROM Recinto r WHERE r.procesoId = p.id AND r.estado = TRUE),"
+                + " (SELECT COUNT(m.id) FROM Mesa m WHERE m.recinto.procesoId = p.id AND m.estado = TRUE"
+                + " AND m.recinto.estado = TRUE)) FROM ProcesoElectoral p"
+                + " WHERE p.id <> :destino AND p.estado = TRUE AND EXISTS"
+                + " (SELECT r.id FROM Recinto r WHERE r.procesoId = p.id AND r.estado = TRUE)"
+                + " ORDER BY p.id DESC", OrigenRecintosDTO.class)
+                .setParameter("destino", procesoDestinoId).getResultList();
+    }
+
+    /**
+     * Guarda la copia de un recinto o de una mesa sin una entrada de bitácora por registro: la copia
+     * completa deja una sola (CopiaRecintosService); el detalle sigue en Envers.
+     */
+    public <T extends EntidadAuditable> T guardarCopia(T nuevo, java.util.Date fechaOriginal) {
+        getEntityManager().persist(nuevo);
+        // Conserva la fecha del registro original: una copia no es un recinto «Nuevo».
+        nuevo.setFechaCrea(fechaOriginal != null ? fechaOriginal : nuevo.getFechaCrea());
+        return nuevo;
+    }
+
+    /** Recintos vigentes del proceso en esas parroquias. */
+    public List<Recinto> getRecintosPorParroquias(List<Geograp> parroquias, Integer procesoId) {
+        if (parroquias == null || parroquias.isEmpty() || procesoId == null) {
+            return java.util.Collections.emptyList();
+        }
         try {
             String sql = HQL + " LEFT JOIN FETCH r.ubicacion ub"
-                    + " WHERE ub IN :parroquias  " + ORDENADO;
+                    + " WHERE ub IN :parroquias AND r.procesoId = :procesoId" + ORDENADO;
             TypedQuery<Recinto> query = super.getEntityManager().createQuery(sql, Recinto.class);
             query.setParameter("parroquias", parroquias);
+            query.setParameter("procesoId", procesoId);
             List<Recinto> result = query.getResultList();
             if (result.size() > 0) {
                 return result;
